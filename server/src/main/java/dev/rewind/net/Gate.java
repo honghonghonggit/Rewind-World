@@ -245,7 +245,12 @@ public final class Gate implements Web.Handler {
      * 서버들이 가진 세계를, 고친 기록만 갖고 따로 돌린 세계와 칸마다 비교한다.
      * 비교하는 쪽은 서버의 상태를 전혀 읽지 않는다.
      */
-    private synchronized byte[] verify() {
+    private byte[] verify() {
+        synchronized (verifyLock) { return compare(); }
+    }
+    /** 몇 초 걸리므로 서버를 켜고 끄는 일과 잠금을 나눈다. 함께 쓰면 비교하는 동안 화면의 상태와 끄기 단추가 멈춘다. */
+    private final Object verifyLock = new Object();
+    private byte[] compare() {
         for (int tries = 0; tries < 6; tries++) {
             int s = pick(-1);
             Brief p = s < 0 ? null : servers[s].brief;

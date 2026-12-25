@@ -48,7 +48,7 @@ def redo_table(world):
     for a in AGES:
         ours, plain, snap = (cell(world, a, m, "ms") for m in ("ours", "plain", "snapshot"))
         share = [100 * o / s for o, s in zip(cell(world, a, "ours", "events"), cell(world, a, "snapshot", "events"))]
-        body.append([f"{a:g}일 전", ms(st.median(ours)), ms(max(ours)), ms(st.median(plain)), ms(st.median(snap)), ms(st.median(cell(world, a, "scratch", "ms"))), f"{st.median(share):.2f}%", f"{max(share):.1f}%"])
+        body.append([f"{a:g}일 전", ms(st.median(ours)), ms(max(ours)), ms(st.median(plain)), ms(st.median(snap)), ms(st.median(cell(world, a, "scratch", "ms"))), f"{st.median(share):.2f}%", f"{max(share):.2f}%"])
     return table(["고친 때", "이 방식(중앙값)", "이 방식(최악)", "저장본부터, 이력 안 남김", "저장본부터", "처음부터", "다시 실행한 사건 비율(중앙값)", "비율(최악)"], body)
 
 

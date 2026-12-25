@@ -470,11 +470,15 @@ function showServers(s: Status) {
   const up = s.servers.filter(v => v.up).length, most = Math.floor(info.servers / 2) + 1;
   $('sideNote').textContent = up < most ? `절반 넘게 꺼져서 시간이 잠시 멈췄습니다. ${most}대가 켜지면 이어집니다.` : s.kills ? (s.stop ? `마지막으로 껐을 때 세계는 가장 길게 ${(s.stop / 1000).toFixed(1)}초 멈췄습니다.` : '방금 껐습니다. 다른 서버가 이어받습니다.') : '서버를 아무거나 꺼 보세요. 세계는 계속됩니다.';
 }
+let verdictTimer = 0;
 $('verify').onclick = async () => {
   const b = $<HTMLButtonElement>('verify'), v = $('verdict');
   b.disabled = true; b.textContent = '따로 돌려서 비교하는 중…';
-  const r: Reader | null = await net.call(VERIFY, new Writer(), 40000);
+  clearTimeout(verdictTimer); v.hidden = true;
+  // 서버는 2초 안에 또 온 비교를 받지 않는다. 그보다 일찍 끝나도 단추는 그때까지 잠가 둔다
+  const [r] = await Promise.all([net.call(VERIFY, new Writer(), 40000), sleep(2100)]) as [Reader | null, unknown];
   b.disabled = false; b.textContent = '정답과 비교하기'; v.hidden = false;
+  if (innerWidth < 820) verdictTimer = window.setTimeout(() => v.hidden = true, 9000); // 휴대폰에서는 결과가 지도를 가린다
   if (!r) { v.className = 'bad'; v.textContent = '서버가 회복하는 중이라 비교하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; return; }
   const [t, all, bad, ev, ms, ed] = [r.num(), r.num(), r.num(), r.num(), r.num(), r.num()];
   v.className = bad ? 'bad' : '';
