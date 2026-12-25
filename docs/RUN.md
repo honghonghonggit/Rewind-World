@@ -67,7 +67,7 @@ java -cp target\rewind-world.jar dev.rewind.sim.Trial 1 1000 1 sync
 ```
 
 ## 실험
-시간을 재므로 다른 작업 없이 혼자 돌린다. 4코어에서 약 20분, 메모리는 8GB 이상 남아 있어야 한다.
+시간을 재므로 다른 작업 없이 혼자 돌린다. 4코어에서 약 28분, 메모리는 8GB 이상 남아 있어야 한다.
 ```
 cd C:\포트폴리오\Rewind-World
 python scripts\experiments.py

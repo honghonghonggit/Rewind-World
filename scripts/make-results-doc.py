@@ -82,16 +82,24 @@ def chart():
 
 chart()
 main = [r for r in trials if r["off"] == "none"]
+offs = {}
+for r in trials:
+    if r["off"] != "none":
+        q = offs.setdefault(r["off"], [0, 0])
+        q[0] += int(r["failed"]); q[1] += int(r["trials"])
 S = lambda k: sum(int(r[k]) for r in main)
 of = lambda kind: [r for r in storm if r["kind"] == kind]
-stops = [float(r["value"]) for r in of("stop")]
-one = [float(s["value"]) for s, k in zip(of("stop"), of("kill")) if s["at_ms"] == k["at_ms"] and k["value"] == "1" and int(k["extra"]) >= 3]
+up = {k["at_ms"]: int(k["extra"]) for k in of("kill")}
+alive = [float(s["value"]) for s in of("stop") if up[s["at_ms"]] >= 3]
+broken = [s for s in of("stop") if up[s["at_ms"]] < 3]
+cut = sum(s["extra"] == "1" for s in of("stop"))
+silent = sum(float(r["value"]) < 0 for r in of("answer"))
 kills = int(of("kills")[0]["value"])
 lost, acked = int(of("lost")[0]["value"]), int(of("lost")[0]["extra"])
 answers, shown, checks = [float(r["value"]) for r in of("answer") if float(r["value"]) >= 0], [float(r["value"]) for r in of("shown")], of("verify")
 wrong = sum(max(0, int(r["value"])) for r in checks)
 done = [r for r in checks if int(r["value"]) >= 0]
-seconds = 300
+seconds = 360
 
 doc = f"""# 실험 결과
 
@@ -111,7 +119,7 @@ doc = f"""# 실험 결과
 ![세계 크기별로 다시 계산하는 시간](images/redo.svg)
 
 읽는 법
-- 세계가 네 배로 커지면 전부 다시 돌리는 방식은 그만큼 느려진다. 이 방식은 영향받은 넓이만큼만 걸린다.
+- 세계가 네 배로 커지면 전부 다시 돌리는 방식은 네 배 넘게 느려진다. 이 방식은 영향받은 만큼만 걸려서, 며칠 안쪽의 수정은 세계 크기와 거의 상관이 없다. 아주 오래된 수정은 이 방식도 함께 느려진다.
 - 오래된 수정일수록 영향이 넓게 퍼져 이득이 준다. 최악의 수정에서는 이력을 남기지 않는 단순한 프로그램보다 느릴 때도 있다. 사건 하나를 다시 실행하는 값이 더 비싸기 때문이다.
 - 이력을 남기지 않는 방식은 빠르지만, 한 번 돌리고 나면 과거로 돌아가 보거나 이유를 거슬러 올라갈 수 없다.
 
@@ -126,16 +134,18 @@ doc = f"""# 실험 결과
 {table(["방식", "답한 수정", "잃은 수정"], [["5초마다 저장", n(S("edits")), f'{n(S("lost_save5"))}개({100 * S("lost_save5") / S("edits"):.1f}%)'], ["1초마다 저장", n(S("edits")), f'{n(S("lost_save1"))}개({100 * S("lost_save1") / S("edits"):.1f}%)'], ["이 방식", n(S("edits")), "**0개**" if S("failed") == 0 else "실패한 판 확인 필요"]])}
 
 ### 안전장치를 끄면 시험이 잡아내나
-시험이 느슨해서 통과하는 것이 아닌지 보려고 안전장치를 하나씩 끄고 1,000판씩 돌렸다. 하나라도 실패하면 잡아낸 것이다.
+시험이 느슨해서 통과하는 것이 아닌지 보려고 안전장치를 하나씩 끄고 본 시험과 같은 시드로 돌렸다. 하나라도 실패하면 잡아낸 것이다. 1,000판에서 한 번도 안 나온 것은 5,000판으로 넓혔다.
 
-{table(["끈 것", "실패한 판"], [[OFF[r["off"]], f'{n(r["failed"])} / {n(r["trials"])}'] for r in trials if r["off"] != "none"])}
+{table(["끈 것", "실패한 판"], [[OFF[k], f'{n(a)} / {n(b)}'] for k, (a, b) in offs.items()])}
 
-## 3. 실제 서버를 5분 동안 계속 죽이기
-진짜 프로세스 5개를 띄우고, 화면과 같은 통로로 0.3~1초마다 과거를 고치면서 2.5~4.5초마다 살아 있는 서버를 강제 종료했다. 여섯 번에 한 번은 두 대를 잇달아 죽였다. 죽은 서버는 7초 뒤 다시 켜진다.
+실패 비율이 낮은 것은 여러 장애가 짧은 순간에 겹쳐야 드러나는 문제다. 그런 문제는 이 시험이 한 번에 잡아 준다고 기대할 수 없고, 실패 0판도 남은 문제가 없다는 증명은 아니다.
 
-{table(["항목", "값"], [["강제 종료한 서버", f"{n(kills)}대"], ["기록됐다고 답한 수정", f"{n(acked)}개"], ["**그중 사라진 수정**", f"**{n(lost)}개**"], ["정답과 비교", f"{len(done)}번, 틀린 칸 {n(wrong)}개"], ["종료 뒤 세계가 멈춘 시간(중앙값 / 95% / 최대)", f"{ms(st.median(stops))} / {ms(pct(stops, .95))} / {ms(max(stops))}"], ["과반이 살아 있고 한 대만 죽었을 때(중앙값 / 최대)", f"{ms(st.median(one))} / {ms(max(one))}"], ["수정에 답하기까지(중앙값 / 95%)", f"{ms(st.median(answers))} / {ms(pct(answers, .95))}"], ["수정이 화면에 확정되기까지(중앙값 / 95%)", f"{ms(st.median(shown))} / {ms(pct(shown, .95))}"]])}
+## 3. 실제 서버를 {seconds // 60}분 동안 계속 죽이기
+진짜 프로세스 5개를 띄우고, 화면과 같은 통로로 0.3~1초마다 과거를 고치면서 살아 있는 서버를 강제 종료했다. 앞의 4분은 5~8초마다, 뒤의 2분은 과반이 자주 무너지도록 2.5~4.5초마다 죽였다. 여섯 번에 한 번은 두 대를 잇달아 죽였다. 죽은 서버는 7초 뒤 다시 켜진다.
 
-상태를 0.1초마다 받아 재므로 시간에는 0.1초쯤의 오차가 있다. 종료 뒤 2.3초까지만 재고, 과반이 죽어 있는 동안의 긴 멈춤은 그 뒤로도 이어질 수 있다.
+{table(["항목", "값"], [["강제 종료한 서버", f"{n(kills)}대"], ["기록됐다고 답한 수정", f"{n(acked)}개"], ["**그중 사라진 수정**", f"**{n(lost)}개**"], ["20초 안에 답을 못 준 수정(기록됐다고 말하지 않음)", f"{n(silent)}개"], ["정답과 비교", f"{len(done)}번, 틀린 칸 {n(wrong)}개"], [f"종료 뒤 세계가 멈춘 시간, 과반이 살아 있을 때 {len(alive)}번(중앙값 / 최대)", f"{ms(st.median(alive))} / {ms(max(alive))}"], [f"같은 시간, 과반이 죽었을 때 {len(broken)}번(중앙값 / 최대)", f'{ms(st.median(float(s["value"]) for s in broken))} / {ms(max(float(s["value"]) for s in broken))}'], ["수정에 답하기까지(중앙값 / 95%)", f"{ms(st.median(answers))} / {ms(pct(answers, .95))}"], ["수정이 화면에 확정되기까지(중앙값 / 95%)", f"{ms(st.median(shown))} / {ms(pct(shown, .95))}"]])}
+
+과반이 죽으면 서버가 돌아올 때까지 멈추는 것이 맞는 동작이다. 답과 확정의 95% 값이 큰 것도 그 시간이 들어 있어서다. 상태를 0.1초마다 받아 재므로 시간에는 0.1초쯤의 오차가 있다. 다음 종료 때까지 다시 움직이지 않은 {cut}번은 그때까지만 쟀으므로 실제로는 더 길다.
 """
 (ROOT / "docs/RESULTS.md").write_text(doc, encoding="utf-8")
 
@@ -145,7 +155,7 @@ summary = f"""<table>
 <td align="center" width="25%"><b>{n(S("failed"))}판</b><br>장애 시험 {n(S("trials"))}판 중 정답과 달랐던 판</td>
 <td align="center" width="25%"><b>{n(S("kills"))}번</b><br>그동안 서버를 강제 종료한 횟수</td>
 <td align="center" width="25%"><b>{n(lost)}개</b><br>실제 서버를 {n(kills)}대 죽이는 동안 사라진 수정({n(acked)}개 중)</td>
-<td align="center" width="25%"><b>{ms(st.median(stops))}</b><br>서버가 죽은 뒤 세계가 멈춘 시간(중앙값)</td>
+<td align="center" width="25%"><b>{ms(st.median(alive))}</b><br>서버가 죽은 뒤 세계가 멈춘 시간(과반이 살아 있을 때 중앙값)</td>
 </tr>
 </table>"""
 
@@ -162,14 +172,14 @@ results = f"""{table(["고친 때", "다시 실행한 사건", "이 방식", "�
 |---|---|
 | 가상 시계 시험 {n(S("trials"))}판, 강제 종료 {n(S("kills"))}번 | 실패 {n(S("failed"))}판 |
 | 같은 장애에서 5초마다 저장하는 방식이었다면(계산) | 수정 {n(S("edits"))}개 중 {n(S("lost_save5"))}개를 잃음 |
-| 안전장치 {sum(r['off'] != 'none' for r in trials)}개를 하나씩 끄고 1,000판씩 | {sum(int(r["failed"]) > 0 for r in trials if r["off"] != "none")}개를 시험이 잡아냄 |
-| 실제 서버 5개를 5분 동안 {n(kills)}대 종료 | 사라진 수정 {n(lost)}개, 틀린 칸 {n(wrong)}개 |
-| 수정이 화면에 확정되기까지 | 중앙값 {ms(st.median(shown))}, 95% {ms(pct(shown, .95))} |"""
+| 안전장치 {len(offs)}개를 하나씩 끄고 다시 돌리면 | {sum(a > 0 for a, b in offs.values())}개를 시험이 잡아냄 |
+| 실제 서버 5개를 {seconds // 60}분 동안 {n(kills)}대 종료 | 사라진 수정 {n(lost)}개, 틀린 칸 {n(wrong)}개 |
+| 수정이 화면에 확정되기까지 | 중앙값 {ms(st.median(shown))}, 95% {ms(pct(shown, .95))}(과반이 죽어 있던 시간 포함) |"""
 
 f = ROOT / "README.md"
 if f.exists():
     t = f.read_text(encoding="utf-8")
     for name, body in (("summary", summary), ("results", results)):
-        t = re.sub(rf"(<!-- {name}:start.*?-->\n).*?(\n<!-- {name}:end -->)", lambda m: m[1] + body + m[2], t, flags=re.S)
+        t = re.sub(rf"(<!-- {name}:start.*?-->\n).*?(<!-- {name}:end -->)", lambda m: m[1] + body + "\n" + m[2], t, flags=re.S)
     f.write_text(t, encoding="utf-8")
 print("docs/RESULTS.md, docs/images/redo.svg, README.md를 만들었습니다")

@@ -64,15 +64,18 @@ public final class Storm {
                 if (killed >= 0) worst = Math.max(worst, t - Math.max(moved, killed));
                 moved = t; seenTick = Math.max(seenTick, tick); seenVersion = version;
             }
-            if (killed >= 0 && t - killed > 2300) { rows.add("stop," + killed + "," + worst + ","); killed = -1; }
+            // 아직 멈춰 있으면 끝까지 기다려 잰다. 다음 종료 때까지도 멈춰 있으면 거기서 끊고 끊었다고 적는다
+            if (killed >= 0 && t - killed > 2300 && t - moved < 300) { rows.add("stop," + killed + "," + worst + ",0"); killed = -1; }
             if (t >= nextEdit) {
                 nextEdit = t + 300 + rnd.nextInt(700);
                 int back = 5 + rnd.nextInt(19 * Rules.DAY), at = (int) seenTick - back, pos = rnd.nextInt(world * world), op = rnd.nextInt(4);
                 long req = rnd.nextLong();
                 pool.submit(() -> edit(at, pos, op, req, back));
             }
-            if (t >= nextKill && killed < 0) {
-                nextKill = t + 2500 + rnd.nextInt(2000);
+            if (t >= nextKill) {
+                // 앞의 3분의 2는 대개 과반이 살아 있는 간격, 뒤의 3분의 1은 과반이 자주 무너지게 몰아친다
+                nextKill = t + (t < seconds * 667L ? 5000 + rnd.nextInt(3000) : 2500 + rnd.nextInt(2000));
+                if (killed >= 0) { rows.add("stop," + killed + "," + Math.max(worst, t - Math.max(moved, killed)) + ",1"); killed = -1; }
                 // 살아 있는 서버만 고른다. 여섯 번에 한 번은 두 대를 잇달아 죽여 과반이 무너지는 때도 만든다
                 List<Integer> up = new ArrayList<>();
                 Matcher m = Pattern.compile("\\{\"up\":(true|false)").matcher(status);

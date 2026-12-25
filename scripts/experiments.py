@@ -24,5 +24,6 @@ if "trials" in what:
         java(f"-Dcsv={f}", 1 + i * 1000, 1000, main="sim.Trial")
     for off in ["majority", "sync", "fold", "resync", "inflight", "doubt", "early"]:
         java(f"-Dcsv={f}", 1, 1000, 1, off, 1, main="sim.Trial")
+    java(f"-Dcsv={f}", 1001, 4000, 1, "doubt", 1, main="sim.Trial")  # 드물게 나는 문제라 본 시험과 같은 5,000판을 채운다
 if "storm" in what:
-    java(300, out / "storm.csv", main="lab.Storm")
+    java(360, out / "storm.csv", main="lab.Storm")
