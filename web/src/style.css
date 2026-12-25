@@ -4,7 +4,7 @@
 :root { --paper: #fffaf0; --ink: #2b2a33; --soft: #6f6a63; --line: #e6dcc8; --go: #d4532b; --gap: 14px; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; overflow: hidden; background: #3a7794; color: var(--ink); font: 500 15px/1.5 Pretendard, 'Malgun Gothic', sans-serif; word-break: keep-all; }
+html, body { height: 100%; overflow: hidden; background: #3a7794; color: var(--ink); font: 500 15px/1.5 Pretendard, 'Malgun Gothic', sans-serif; word-break: keep-all; user-select: none; -webkit-user-select: none; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 button:focus-visible { outline: 3px solid #2f8fb3; outline-offset: 2px; }
 b { font-weight: 800; }
@@ -71,6 +71,11 @@ h2 { font-size: 15px; font-weight: 800; }
 #toast { position: fixed; left: 50%; top: 24px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 11px 20px; border-radius: 12px; font-weight: 800; box-shadow: 0 8px 24px #0004; max-width: 90vw; }
 #wait { position: fixed; inset: 0; display: grid; place-items: center; background: #3a7794; color: var(--paper); font: 400 26px DoHyeon, sans-serif; transition: opacity .5s; } #wait.done { opacity: 0; pointer-events: none; } #wait b { font-weight: 400; }
 
+/* 세로가 낮은 화면에서는 판이 떠 있는 동안 작은 지도를 치워 단추까지 다 보이게 한다 */
+@media (min-width: 821px) and (max-height: 880px) {
+  body:has(#panel:not([hidden])) :is(#mini, #lead) { display: none; } #left:has(#panel:not([hidden])) { bottom: 108px; }
+  #side:has(#verdict:not([hidden])) #sideNote { display: none; } #side:has(#verdict:not([hidden])) #verify { margin-top: 10px; }
+}
 @media (max-width: 1080px) { #toast { top: 100px; } }
 @media (max-width: 820px) {
   :root { --gap: 8px; }
@@ -79,5 +84,11 @@ h2 { font-size: 15px; font-weight: 800; }
   #servers { grid-template-columns: repeat(5, 1fr); margin-bottom: 7px; } #servers li { flex-direction: column; padding: 6px 3px; gap: 4px; } #servers button { padding: 5px 9px; font-size: 13px; } .wide { padding: 8px; }
   #mini { display: none; } #tools { bottom: 128px; } #tools button { width: 58px; font-size: 11.5px; } #tools canvas { width: 27px; height: 27px; }
   #time { height: 112px; flex-wrap: wrap; padding: 6px 12px; gap: 4px 9px; } #bar { flex: 1 0 100%; order: 9; height: 44px; padding-top: 18px; } #clock { flex: 1; } #play { width: 38px; height: 38px; } #live { padding: 7px 11px; }
-  #panel { max-height: 44vh; }
+  #panel { max-height: 58vh; padding: 12px 14px 13px; margin-top: auto; } #panel p { font-size: 13px; margin-top: 3px; }
+  .big { font-size: 36px; margin-top: 2px; } .big small { font-size: 17px; } .delta { font-size: 13.5px; gap: 0 12px; margin: 5px 0 8px; } .pair button { padding: 8px 6px; }
+  /* 손바닥만 한 화면에서는 판이 떠 있는 동안 나머지를 치워 지도가 보이게 한다 */
+  body:has(#panel:not([hidden])) :is(#head, #side, #tools) { display: none; } #left:has(#panel:not([hidden])) { bottom: 128px; }
+  #panel:has(.big) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 6px; } #panel:has(.big) > :not(.pair) { grid-column: 1 / -1; } #panel:has(.big) .pair { display: contents; } #panel:has(.big) button { font-size: 13px; }
+  /* 판에 가리지 않는 위쪽 가운데로 지도를 올린다 */
+  #map { transition: transform .5s; } body:has(#panel:not([hidden]) .load) #map { transform: translateY(-100px); } body:has(#panel:not([hidden]) .big) #map { transform: translateY(-212px); }
 }

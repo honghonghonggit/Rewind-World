@@ -99,7 +99,7 @@ const same = (a: Tiles, b: Tiles, p: number) => a.lo[p] === b.lo[p] && a.hi[p] =
 
 /** from 직전부터 to까지의 변화와, to 순간의 사람들 */
 async function story(from: number, to: number) {
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k < 40; k++) {
     const [a, b] = await Promise.all([loadSpan(net, info, from, to, true, false), loadSpan(net, info, Math.max(0, to - 1), to, false, true)]);
     if (a && b) return { base: a.base!, changes: a.span.changes, folk: people(b.span.trips), trips: b.span.trips };
     await sleep(250);
@@ -120,7 +120,7 @@ async function change(op: number, pos: number, at: number, cancel = -1) {
   try {
     while (settled() < to) await sleep(80);
     const a = await story(from, to);
-    if (!a) throw 0;
+    if (!a) { toast('서버가 회복하는 중이라 앞뒤를 비교하지 못했습니다. 잠시 뒤 다시 해 주세요.', 4000); throw 0; }
     const [lo, hi] = newReq(), t0 = performance.now();
     const r = cancel >= 0 ? await net.call(CANCEL, new Writer().i64(lo, hi).num(cancel), 15000)
       : await net.call(EDIT, new Writer().i64(lo, hi).num(at).num(2).num(pos).num(op), 15000);
@@ -130,7 +130,7 @@ async function change(op: number, pos: number, at: number, cancel = -1) {
     while (!st || st.settledVersion < index || st.settled < to) await sleep(25);
     const ms = performance.now() - t0;
     const b = await story(from, to);
-    if (!b) throw 0;
+    if (!b) { toast('고친 것은 기록됐지만, 서버가 회복하는 중이라 앞뒤를 비교하지 못했습니다.', 4000); throw 0; }
     const old = ran(a.base, a.changes), now = ran(b.base, b.changes), diff = new Set<number>();
     for (let p = 0; p < now.n; p++) if (!same(old, now, p)) diff.add(p);
     let gone = 0, born = 0;
@@ -224,9 +224,11 @@ async function inspect(pos: number) {
 // ---------- 지도 조작 ----------
 const fingers = new Map<number, [number, number]>();
 let moved = 0, pinch = 0;
+/** 휴대폰에서는 판이 뜨면 지도를 위로 올리므로 그만큼 뺀다. */
+const inMap = (e: MouseEvent) => e.clientY - canvas.getBoundingClientRect().top;
 canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); moved = fingers.size > 1 ? 99 : 0; pinch = 0; canvas.classList.add('hold'); };
 canvas.onpointermove = e => {
-  hover = e.pointerType === 'mouse' ? scene.tileAt(e.clientX, e.clientY) : -1;
+  hover = e.pointerType === 'mouse' ? scene.tileAt(e.clientX, inMap(e)) : -1;
   const f = fingers.get(e.pointerId);
   if (!f) return;
   const dx = e.clientX - f[0], dy = e.clientY - f[1];
@@ -242,11 +244,11 @@ canvas.onpointermove = e => {
 canvas.onpointerup = canvas.onpointercancel = e => {
   fingers.delete(e.pointerId);
   if (!fingers.size) canvas.classList.remove('hold');
-  if (e.type === 'pointerup' && moved <= 5) click(scene.tileAt(e.clientX, e.clientY));
+  if (e.type === 'pointerup' && moved <= 5) click(scene.tileAt(e.clientX, inMap(e)));
 };
 canvas.onpointerleave = () => { hover = -1; };
 let wheel = 0;
-canvas.addEventListener('wheel', e => { e.preventDefault(); handled = true; wheel += e.deltaY; if (Math.abs(wheel) > 60) { scene.zoom(wheel < 0 ? 1 : -1, e.clientX, e.clientY); wheel = 0; } }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); handled = true; wheel += e.deltaY; if (Math.abs(wheel) > 60) { scene.zoom(wheel < 0 ? 1 : -1, e.clientX, inMap(e)); wheel = 0; } }, { passive: false });
 $('zin').onclick = () => scene.zoom(1); $('zout').onclick = () => scene.zoom(-1);
 $('minimap').onpointerdown = $('minimap').onpointermove = e => { if (!e.buttons) return; const r = $('minimap').getBoundingClientRect(), q = (v: number) => Math.max(0, Math.min(info.size - 1, Math.floor(v * info.size))); scene.go(q((e.clientY - r.top) / r.height) * info.size + q((e.clientX - r.left) / r.width)); };
 
@@ -275,13 +277,16 @@ async function now(op: number, pos: number) {
 const ICON = { play: '<svg viewBox="0 0 20 20"><path d="M5 2.5v15l12.5-7.5z"/></svg>', stop: '<svg viewBox="0 0 20 20"><path d="M4 2.5h4.5v15H4zM11.5 2.5H16v15h-4.5z"/></svg>' };
 const SPEEDS = [1, 4, 16];
 const first = () => Math.max(1, st?.horizon ?? 0);
+/** 시간 막대의 오른쪽 끝. 고치는 동안에는 확정이 잠시 과거로 물러나는데, 막대까지 줄어들면 눈금이 튄다. */
+let edge = -1;
+const end = () => edge = fixing || lapse || compare ? Math.max(edge, settled()) : settled();
 function leaveCompare() { if (compare && !lapse) { if (camera) scene.glide(camera); camera = null; compare = null; $('panel').hidden = true; } }
 $('play').onclick = () => { if (lapse || fixing) return; if (compare) { closePanel(); return; } player.playing = !player.playing; if (!player.playing) player.live = false; };
 $('speed').onclick = () => { if (player.live) { toast('지금보다 빨리 갈 수는 없습니다. 과거로 가면 빨리 감을 수 있습니다.'); return; } player.speed = SPEEDS[(SPEEDS.indexOf(player.speed) + 1) % 3]; };
 $('live').onclick = () => { if (lapse || fixing || player.live) return; $('panel').hidden = true; picked = -1; back(); };
 const bar = $('bar');
 function drag(e: PointerEvent) {
-  const r = $('track').getBoundingClientRect(), k = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = first() + (settled() - first()) * k;
+  const r = $('track').getBoundingClientRect(), k = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = first() + (end() - first()) * k;
   if (k > .995) { player.live = true; player.playing = true; player.speed = 1; player.seek(settled() - 8); return; }
   player.live = false; player.playing = false;
   player.head = t;
@@ -312,7 +317,7 @@ async function loadPins() {
 const OPICON = [S.trees[0], BOLT, S.rock, BROOM, GIFT];
 let pinAt = 0;
 function layoutPins() {
-  const a = first(), b = settled(), box = $('pins');
+  const a = first(), b = end(), box = $('pins');
   box.replaceChildren(...pins.filter(p => p.tick > a).map(p => {
     const e = document.createElement('button');
     e.style.left = Math.min(100, (p.tick - a) / (b - a) * 100) + '%';
@@ -422,7 +427,7 @@ function loop(ms: number) {
   if (ms - miniAt > 400) { miniAt = ms; scene.minimap($<HTMLCanvasElement>('minimap'), f); }
   if (ms - slow > 90 && st) {
     slow = ms;
-    const a = first(), b = settled(), k = player.live ? 1 : Math.max(0, Math.min(1, (player.head - a) / (b - a)));
+    const a = first(), b = end(), k = player.live ? 1 : Math.max(0, Math.min(1, (player.head - a) / (b - a)));
     $('fill').style.width = $('knob').style.left = k * 100 + '%';
     $('day').textContent = clock(f.head);
     $('ago').textContent = lapse ? '빨리 감는 중' : compare ? (showOld ? '고치기 전의 역사' : '고친 뒤의 역사') : player.live ? '지금 일어나는 일' : ago(b - player.head);
