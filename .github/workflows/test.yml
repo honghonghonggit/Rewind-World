@@ -1,0 +1,19 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: mvn -B -q package
+        working-directory: server
+      - run: java -cp server/target/rewind-world.jar dev.rewind.sim.Trial $((GITHUB_RUN_NUMBER * 1000)) 300 | tee trial.txt && grep -q "실패 0" trial.txt

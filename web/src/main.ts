@@ -88,6 +88,8 @@ interface Compare {
   oldCount: Count; newCount: Count; gone: number; born: number; ms: number; index: number; pos: number; op: number; diff: Set<number>; undone: boolean;
 }
 let compare: Compare | null = null, showOld = false;
+/** 빨리 감는 동안 손으로 지도를 움직였으면 카메라가 따라가지 않는다. */
+let handled = false;
 let lapse: { t: number; a: Tiles; b: Tiles; i: number; j: number; diff: Set<number>; ends: number; started: number } | null = null;
 let fixing = false;
 const glow = new Map<number, number>();
@@ -145,11 +147,15 @@ function startLapse() {
   showOld = false;
   const secs = Math.min(8, 2.2 + (c.to - c.from) / day * .55);
   lapse = { t: c.from, a: c.base.clone(), b: c.base.clone(), i: 0, j: 0, diff: new Set(), ends: secs * 1000, started: performance.now() };
+  handled = false;
   player.playing = false; player.live = false;
   player.show(lapse.b, c.from, []);
-  if (c.diff.size > 1) scene.fit([...c.diff, c.pos]); else scene.go(c.pos, 32);
+  camera ??= scene.view();
+  scene.fit([], c.pos);
+  followAt = 0;
   panelWait(c.undone ? '되돌린 뒤의 세계' : '바뀐 역사를 빨리 감는 중', '노랗게 빛나는 칸이 원래 역사와 달라진 곳입니다.');
 }
+let camera: ReturnType<Scene['view']> | null = null, followAt = 0;
 function runLapse(nowMs: number) {
   const l = lapse!, c = compare!, k = Math.min(1, (nowMs - l.started) / l.ends);
   l.t = c.from + (c.to - c.from) * k;
@@ -159,6 +165,7 @@ function runLapse(nowMs: number) {
   player.head = l.t;
   const bar = $('panel').querySelector<HTMLElement>('.load i');
   if (bar) bar.style.width = k * 100 + '%';
+  if (nowMs - followAt > 350 && !handled) { followAt = nowMs; scene.fit(l.diff, c.pos); }
   if (k >= 1) { lapse = null; showCompare(false); panelResult(); }
 }
 function showCompare(old: boolean) {
@@ -167,12 +174,12 @@ function showCompare(old: boolean) {
   player.playing = false; player.live = false;
   player.show(old ? c.old : c.now, c.to, []);
 }
-function back() { compare = null; lapse = null; player.live = true; player.playing = true; player.speed = 1; player.seek(settled() - 8); }
+function back() { if (camera) scene.glide(camera); camera = null; compare = null; lapse = null; player.live = true; player.playing = true; player.speed = 1; player.seek(settled() - 8); }
 
 // ---------- 왼쪽 판 ----------
 function panel(html: string, close?: () => void) {
   const p = $('panel');
-  p.innerHTML = html + (close ? '<button class="x" aria-label="닫기">✕</button>' : '');
+  p.innerHTML = html + (close ? '<button class="x" aria-label="닫기">×</button>' : '');
   p.hidden = false;
   const x = p.querySelector<HTMLButtonElement>('.x');
   if (x) x.onclick = close!;
@@ -224,7 +231,7 @@ canvas.onpointermove = e => {
   if (!f) return;
   const dx = e.clientX - f[0], dy = e.clientY - f[1];
   moved += Math.abs(dx) + Math.abs(dy);
-  if (fingers.size === 1 && moved > 5) scene.pan(dx, dy);
+  if (fingers.size === 1 && moved > 5) { scene.pan(dx, dy); handled = true; }
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) {
     const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -239,7 +246,7 @@ canvas.onpointerup = canvas.onpointercancel = e => {
 };
 canvas.onpointerleave = () => { hover = -1; };
 let wheel = 0;
-canvas.addEventListener('wheel', e => { e.preventDefault(); wheel += e.deltaY; if (Math.abs(wheel) > 60) { scene.zoom(wheel < 0 ? 1 : -1, e.clientX, e.clientY); wheel = 0; } }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); handled = true; wheel += e.deltaY; if (Math.abs(wheel) > 60) { scene.zoom(wheel < 0 ? 1 : -1, e.clientX, e.clientY); wheel = 0; } }, { passive: false });
 $('zin').onclick = () => scene.zoom(1); $('zout').onclick = () => scene.zoom(-1);
 $('minimap').onpointerdown = $('minimap').onpointermove = e => { if (!e.buttons) return; const r = $('minimap').getBoundingClientRect(), q = (v: number) => Math.max(0, Math.min(info.size - 1, Math.floor(v * info.size))); scene.go(q((e.clientY - r.top) / r.height) * info.size + q((e.clientX - r.left) / r.width)); };
 
@@ -268,7 +275,7 @@ async function now(op: number, pos: number) {
 const ICON = { play: '<svg viewBox="0 0 20 20"><path d="M5 2.5v15l12.5-7.5z"/></svg>', stop: '<svg viewBox="0 0 20 20"><path d="M4 2.5h4.5v15H4zM11.5 2.5H16v15h-4.5z"/></svg>' };
 const SPEEDS = [1, 4, 16];
 const first = () => Math.max(1, st?.horizon ?? 0);
-function leaveCompare() { if (compare && !lapse) { compare = null; $('panel').hidden = true; } }
+function leaveCompare() { if (compare && !lapse) { if (camera) scene.glide(camera); camera = null; compare = null; $('panel').hidden = true; } }
 $('play').onclick = () => { if (lapse || fixing) return; if (compare) { closePanel(); return; } player.playing = !player.playing; if (!player.playing) player.live = false; };
 $('speed').onclick = () => { if (player.live) { toast('지금보다 빨리 갈 수는 없습니다. 과거로 가면 빨리 감을 수 있습니다.'); return; } player.speed = SPEEDS[(SPEEDS.indexOf(player.speed) + 1) % 3]; };
 $('live').onclick = () => { if (lapse || fixing || player.live) return; $('panel').hidden = true; picked = -1; back(); };
@@ -316,7 +323,7 @@ function layoutPins() {
     return e;
   }));
   const days = Math.max(1, Math.round((b - a) / day)), step = days > 12 ? 5 : days > 5 ? 2 : 1, t: string[] = [`<span style="left:0">${ago(b - a)}</span>`];
-  for (let d = Math.floor((days - 1) / step) * step; d > 0; d -= step) { const x = 1 - d * day / (b - a); if (x > .07 && x < .94) t.push(`<span style="left:${x * 100}%">${d}일 전</span>`); }
+  for (let d = Math.floor((days - 1) / step) * step; d > 0; d -= step) { const x = 1 - d * day / (b - a); if (x * $('track').clientWidth > 62 && (1 - x) * $('track').clientWidth > 58) t.push(`<span style="left:${x * 100}%">${d}일 전</span>`); }
   $('ticks').innerHTML = t.join('') + '<span style="left:100%">지금</span>';
 }
 function showPin(p: Pin) {

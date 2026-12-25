@@ -4,3 +4,4 @@ dist/
 .run/
 *.log
 .env
+server/src/main/resources/web/

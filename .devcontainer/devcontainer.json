@@ -1,0 +1,12 @@
+{
+  "name": "Rewind-World",
+  "image": "mcr.microsoft.com/devcontainers/java:3-21-trixie",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/java:1": { "version": "none", "installMaven": true }
+  },
+  "postCreateCommand": "cd web && npm ci && npm run build && cd ../server && mvn -q -DskipTests package",
+  "forwardPorts": [8080],
+  "portsAttributes": { "8080": { "label": "마을 화면", "onAutoForward": "openBrowserOnce" } },
+  "otherPortsAttributes": { "onAutoForward": "ignore" }
+}

@@ -74,10 +74,10 @@ h2 { font-size: 15px; font-weight: 800; }
 @media (max-width: 1080px) { #toast { top: 100px; } }
 @media (max-width: 820px) {
   :root { --gap: 8px; }
-  #left { width: auto; right: 8px; bottom: 206px; justify-content: space-between; } #head { padding: 9px 13px; } h1 { font-size: 20px; } #head p { font-size: 13px; }
-  #side { top: 88px; left: 8px; right: 8px; width: auto; padding: 9px; } .count, #sideNote, #side .row, #servers div { display: none; }
+  #left { width: auto; right: 8px; bottom: 218px; justify-content: space-between; } #head { padding: 9px 13px; } h1 { font-size: 20px; } #head p { font-size: 13px; }
+  #side { top: 96px; left: 8px; right: 8px; width: auto; padding: 9px; } .count, #sideNote, #side .row, #servers div { display: none; }
   #servers { grid-template-columns: repeat(5, 1fr); margin-bottom: 7px; } #servers li { flex-direction: column; padding: 6px 3px; gap: 4px; } #servers button { padding: 5px 9px; font-size: 13px; } .wide { padding: 8px; }
-  #mini { display: none; } #tools { bottom: 116px; } #tools button { width: 58px; font-size: 11.5px; } #tools canvas { width: 27px; height: 27px; }
-  #time { height: 100px; flex-wrap: wrap; padding: 6px 12px; gap: 4px 9px; } #bar { flex: 1 0 100%; order: 9; height: 44px; padding-top: 18px; } #clock { flex: 1; } #play { width: 38px; height: 38px; } #live { padding: 7px 11px; }
+  #mini { display: none; } #tools { bottom: 128px; } #tools button { width: 58px; font-size: 11.5px; } #tools canvas { width: 27px; height: 27px; }
+  #time { height: 112px; flex-wrap: wrap; padding: 6px 12px; gap: 4px 9px; } #bar { flex: 1 0 100%; order: 9; height: 44px; padding-top: 18px; } #clock { flex: 1; } #play { width: 38px; height: 38px; } #live { padding: 7px 11px; }
   #panel { max-height: 44vh; }
 }

@@ -63,28 +63,33 @@ export class Scene {
     const x = Math.floor((px - this.w / 2) / this.z + this.cx), y = Math.floor((py - this.h / 2) / this.z + this.cy);
     return x < 0 || y < 0 || x >= this.info.size || y >= this.info.size ? -1 : y * this.info.size + x;
   }
-  pan(dx: number, dy: number) { this.cx -= dx / this.z; this.cy -= dy / this.z; this.clamp(); }
+  pan(dx: number, dy: number) { this.target = null; this.cx -= dx / this.z; this.cy -= dy / this.z; this.clamp(); }
   zoom(dir: number, px = this.w / 2, py = this.h / 2) {
     let i = 0;
     for (let k = 0; k < ZOOMS.length; k++) if (Math.abs(ZOOMS[k] - this.goal) < Math.abs(ZOOMS[i] - this.goal)) i = k;
     this.setZoom(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))], px, py);
   }
   setZoom(z: number, px = this.w / 2, py = this.h / 2) {
-    this.goal = Math.max(z, Math.min(this.w, this.h) / this.info.size * .8);
+    this.target = null;
+    this.goal = Math.max(z, Math.min(this.w, this.h) / this.info.size * .9);
     this.anchor = [px, py, (px - this.w / 2) / this.z + this.cx, (py - this.h / 2) / this.z + this.cy];
   }
-  go(pos: number, z?: number) { this.cx = pos % this.info.size + .5; this.cy = (pos / this.info.size | 0) + .5; if (z) { this.z = this.goal = z; this.anchor = null; } this.clamp(); }
-  /** 칸들이 한눈에 들어오게 */
-  fit(list: Iterable<number>, pad = 5) {
-    let a = 1e9, b = 1e9, c = -1, d = -1;
-    for (const p of list) { const x = p % this.info.size, y = p / this.info.size | 0; a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
-    if (c < 0) return;
-    const z = Math.min(this.w * .6 / (c - a + 2 * pad), this.h * .55 / (d - b + 2 * pad));
-    this.goal = z < 12 ? Math.max(z, Math.min(this.w, this.h) / this.info.size * .8) : [...ZOOMS].reverse().find(v => v <= z && v <= 24)!;
-    this.z = this.goal; this.anchor = null;
-    this.cx = (a + c) / 2; this.cy = (b + d) / 2;
-    this.clamp();
+  go(pos: number, z?: number) { this.target = null; this.cx = pos % this.info.size + .5; this.cy = (pos / this.info.size | 0) + .5; if (z) { this.z = this.goal = z; this.anchor = null; } this.clamp(); }
+  /** 카메라가 부드럽게 갈 곳. 비어 있으면 손으로 움직이는 중 */
+  private target: { x: number; y: number; z: number } | null = null;
+  /** 칸들이 한눈에 들어오게 천천히 옮긴다. 멀리 떨어진 몇 칸 때문에 너무 작아지지 않도록 양 끝 3%는 뺀다. */
+  fit(list: Iterable<number>, center: number) {
+    const xs: number[] = [], ys: number[] = [];
+    for (const p of list) { xs.push(p % this.info.size); ys.push(p / this.info.size | 0); }
+    xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+    const cut = Math.floor(xs.length * .03), px = center % this.info.size, py = center / this.info.size | 0;
+    const a = Math.min(px, xs[cut] ?? px), c = Math.max(px, xs[xs.length - 1 - cut] ?? px), b = Math.min(py, ys[cut] ?? py), d = Math.max(py, ys[ys.length - 1 - cut] ?? py);
+    const wide = this.w > 820, z = Math.min((this.w - (wide ? 720 : 30)) / (c - a + 12), (this.h - (wide ? 260 : 420)) / (d - b + 12), 28);
+    this.target = { x: (a + c) / 2 + .5, y: (b + d) / 2 + .5, z: Math.max(z, Math.min(this.w, this.h) / this.info.size * .9) };
+    this.goal = this.target.z; this.anchor = null;
   }
+  view() { return { x: this.cx, y: this.cy, z: this.goal }; }
+  glide(v: { x: number; y: number; z: number }) { this.target = v; this.goal = v.z; this.anchor = null; }
   private clamp() {
     const s = this.info.size, hw = Math.min(s / 2, this.w / 2 / this.z - 8), hh = Math.min(s / 2, this.h / 2 / this.z - 8);
     this.cx = Math.max(hw, Math.min(s - hw, this.cx)); this.cy = Math.max(hh, Math.min(s - hh, this.cy));
@@ -123,7 +128,12 @@ export class Scene {
   }
 
   draw(f: Frame, ms: number) {
-    if (Math.abs(this.z - this.goal) > .01) {
+    if (this.target) {
+      const q = this.target, k = 1 - Math.exp(-ms / 260);
+      this.z *= Math.pow(q.z / this.z, k); this.cx += (q.x - this.cx) * k; this.cy += (q.y - this.cy) * k;
+      if (Math.abs(this.z / q.z - 1) < .004 && Math.hypot(this.cx - q.x, this.cy - q.y) * this.z < 1) { this.z = q.z; this.cx = q.x; this.cy = q.y; this.target = null; }
+      this.clamp();
+    } else if (Math.abs(this.z - this.goal) > .01) {
       this.z += (this.goal - this.z) * Math.min(1, ms / 70);
       if (Math.abs(this.z - this.goal) < this.goal * .01) this.z = this.goal;
       if (this.anchor) { const [px, py, wx, wy] = this.anchor; this.cx = wx - (px - this.w / 2) / this.z; this.cy = wy - (py - this.h / 2) / this.z; }
@@ -145,7 +155,7 @@ export class Scene {
     // 사람은 줄마다 모아 두었다가 그 줄의 나무, 집과 함께 그려야 앞뒤가 맞는다
     const rows: { x: number; y: number; s: Sprite }[][] = [];
     const air: { type: number; x: number; y: number; k: number }[] = [];
-    const ph = Math.max(7, z * .82), pw = ph * 12 / 14;
+    const ph = Math.max(4.5, z * .82), pw = ph * 12 / 14;
     for (const v of f.trips) {
       if (v.t0 > f.head || v.t1 < f.head) continue;
       const ax = v.p0 % size, ay = v.p0 / size | 0, bx = v.p1 % size, by = v.p1 / size | 0;
@@ -232,7 +242,7 @@ export class Scene {
         const bx = mx - own.length * 17 + k * 34 + 17;
         g.fillStyle = f.up[s] ? COLORS[s] : '#555'; g.beginPath(); g.arc(bx, my, 14, 0, 7); g.fill();
         g.lineWidth = 2; g.strokeStyle = '#fffaf0'; g.stroke();
-        g.fillStyle = '#fff'; g.font = '800 14px Pretendard'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.up[s] ? String(s + 1) : '✕', bx, my + 1);
+        g.fillStyle = '#fff'; g.font = '800 14px Pretendard'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.up[s] ? String(s + 1) : '×', bx, my + 1);
       });
     }
 

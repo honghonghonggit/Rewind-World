@@ -55,13 +55,10 @@ final class Web {
             String path = URI.create(req[1]).getPath();
             byte[] body = h.page(path);
             String type = "application/octet-stream";
-            if (body == null && root != null) {
-                Path f = root.resolve("." + (path.equals("/") ? "/index.html" : path)).normalize();
-                if (f.startsWith(root) && Files.isRegularFile(f)) {
-                    body = Files.readAllBytes(f);
-                    String n = f.getFileName().toString();
-                    type = n.endsWith(".html") ? "text/html; charset=utf-8" : n.endsWith(".js") ? "text/javascript; charset=utf-8" : n.endsWith(".css") ? "text/css; charset=utf-8" : n.endsWith(".svg") ? "image/svg+xml" : n.endsWith(".woff2") ? "font/woff2" : type;
-                }
+            if (body == null) {
+                String n = path.equals("/") ? "/index.html" : path;
+                body = file(n);
+                if (body != null) type = n.endsWith(".html") ? "text/html; charset=utf-8" : n.endsWith(".js") ? "text/javascript; charset=utf-8" : n.endsWith(".css") ? "text/css; charset=utf-8" : n.endsWith(".svg") ? "image/svg+xml" : n.endsWith(".woff2") ? "font/woff2" : type;
             }
             byte[] b = body == null ? "없는 주소입니다".getBytes(StandardCharsets.UTF_8) : body;
             out.write(("HTTP/1.1 " + (body == null ? "404 Not Found" : "200 OK") + "\r\nContent-Type: " + (body == null ? "text/plain; charset=utf-8" : type)
@@ -70,6 +67,14 @@ final class Web {
             out.flush();
         } catch (Exception e) { // 끊긴 연결이나 깨진 요청
         }
+    }
+
+    /** root가 없으면 jar 안에 함께 묶은 화면을 준다. */
+    private byte[] file(String path) throws IOException {
+        if (path.contains("..") || path.contains("\\")) return null;
+        if (root == null) try (InputStream in = Web.class.getResourceAsStream("/web" + path)) { return in == null || path.endsWith("/") ? null : in.readAllBytes(); }
+        Path f = root.resolve("." + path).normalize();
+        return f.startsWith(root) && Files.isRegularFile(f) ? Files.readAllBytes(f) : null;
     }
 
     private static String line(InputStream in) throws IOException {

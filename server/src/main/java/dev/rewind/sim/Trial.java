@@ -16,7 +16,9 @@ public final class Trial {
     final Rules rules;
     public String failure;
     public int kills, pauses, cuts, blackouts, edits, cancels, acked, refused, unanswered, midChecks, hitDuring, folds;
-    public long worstGap;
+    /** 같은 장애와 같은 수정에서, 5초(또는 1초)마다 저장하는 서버였다면 잃었을 수정의 수 */
+    public int lostEvery5, lostEvery1;
+    private final List<long[]> killLog = new ArrayList<>(), ackLog = new ArrayList<>();
 
     private static final class Want { long req; int tick; int[] spots; long target; boolean cancel, settled; long index; }
     private final List<Want> wants = new ArrayList<>();
@@ -57,7 +59,22 @@ public final class Trial {
         for (int i = 0; i < 40 && w.broken == null && !quiet(); i++) w.run(w.now + 500_000);
         if (w.broken == null) finish();
         failure = w.broken;
+        lostEvery5 = lostIfSaving(5_000_000);
+        lostEvery1 = lostIfSaving(1_000_000);
         return this;
+    }
+
+    /**
+     * 비교 대상: 구역마다 서버 한 대가 맡고, every마다 상태를 통째로 저장하고, 죽으면 마지막 저장본에서 이어 간다.
+     * 우리가 답한 시각과 서버가 죽은 시각을 그대로 써서, 답한 뒤 다음 저장 전에 맡은 서버가 죽은 수정을 센다.
+     */
+    private int lostIfSaving(long every) {
+        int lost = 0;
+        for (long[] a : ackLog) {
+            long save = (a[0] / every + 1) * every;
+            for (long[] k : killLog) if (k[1] == a[1] && k[0] > a[0] && k[0] < save) { lost++; break; }
+        }
+        return lost;
     }
 
     // ---------- 방문자 ----------
@@ -99,6 +116,7 @@ public final class Trial {
             x.index = i;
             if (i > 0) {
                 acked++;
+                if (x.spots != null) ackLog.add(new long[]{w.now, Region.regionOf(x.spots[0], rules.map.size, SMALL.region()) % w.m.length});
                 if (chaos && rnd.nextBoolean()) firstSettled(i, 0);
                 // 세 번에 한 번은 재계산이 한창일 때를 노려 죽인다
                 if (chaos && rnd.nextInt(3) == 0) w.at(rnd.nextInt(60_000), () -> { if (chaos && up() > 2) { hitDuring++; crash(rnd.nextInt(5)); } });
@@ -111,6 +129,7 @@ public final class Trial {
     private void crash(int i) {
         if (!w.m[i].up()) return;
         kills++;
+        killLog.add(new long[]{w.now, i});
         w.kill(i);
         w.at(ms(50, 3000), () -> w.boot(i));
     }
@@ -151,19 +170,15 @@ public final class Trial {
         if (!chaos) return;
         w.at(ms(300, 1500), this::look);
         Node g = some();
-        // 더 새로운 수정을 반영한 서버가 하나라도 있으면 옆 구역에 그 영향이 번지는 중이라, 옛 판의 확정과 비교할 수 없다
-        for (var x : w.m) if (g == null || x.up() && x.node.meta.version > g.settledVersion) return;
-        if (g.settled > 0 && check(g, g.settled, g.settledVersion, true)) midChecks++;
+        if (g != null && g.settled > 0 && check(g, g.settled, g.settledVersion, true)) midChecks++;
     }
 
     /** 수정이 막 확정됐다고 화면에 뜨는 첫 순간을 노린다. 확정을 너무 일찍 선언하는 잘못은 이때 드러난다. */
     private void firstSettled(long index, int tries) {
         w.at(500, () -> {
             if (!chaos || tries > 800) return;
-            long newest = 0;
             Node g = null;
-            for (var x : w.m) if (x.up()) { newest = Math.max(newest, x.node.meta.version); if (!x.paused && x.node.settledVersion >= index && x.node.settled > 0) g = x.node; }
-            if (newest > index) return;
+            for (var x : w.m) if (x.up() && !x.paused && x.node.settledVersion >= index && x.node.settled > 0) g = x.node;
             if (g == null) { firstSettled(index, tries + 1); return; }
             if (check(g, g.settled, g.settledVersion, true)) midChecks++;
         });
@@ -275,7 +290,7 @@ public final class Trial {
         int threads = Runtime.getRuntime().availableProcessors();
         long t0 = System.nanoTime();
         var pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
-        long[] sum = new long[10];
+        long[] sum = new long[13];
         List<String> bad = Collections.synchronizedList(new ArrayList<>());
         for (long s = from; s < from + count; s++) {
             long seed = s;
@@ -283,7 +298,7 @@ public final class Trial {
                 Trial t;
                 try { t = new Trial(seed, harsh).run(); } catch (Throwable e) { e.printStackTrace(); bad.add(seed + ": " + e); return; }
                 synchronized (sum) {
-                    int[] v = {t.kills, t.pauses, t.cuts, t.blackouts, t.acked, t.refused, t.midChecks, t.hitDuring, t.folds, t.edits + t.cancels};
+                    int[] v = {t.kills, t.pauses, t.cuts, t.blackouts, t.acked, t.refused, t.midChecks, t.hitDuring, t.folds, t.edits + t.cancels, t.ackLog.size(), t.lostEvery5, t.lostEvery1};
                     for (int i = 0; i < v.length; i++) sum[i] += v[i];
                 }
                 if (t.failure != null) bad.add(seed + ": " + t.failure);
@@ -292,6 +307,15 @@ public final class Trial {
         pool.shutdown();
         pool.awaitTermination(1, java.util.concurrent.TimeUnit.HOURS);
         System.out.printf("%d판, 종료 %d, 정지 %d, 단절 %d, 전체종료 %d, 확정 %d, 거절 %d, 도는중확인 %d, 재계산중종료 %d, 굳힘 %d, 요청 %d, %.1f초%n", count, sum[0], sum[1], sum[2], sum[3], sum[4], sum[5], sum[6], sum[7], sum[8], sum[9], (System.nanoTime() - t0) / 1e9);
+        String csv = System.getProperty("csv");
+        if (csv != null) {
+            var f = java.nio.file.Path.of(csv);
+            java.nio.file.Files.createDirectories(f.toAbsolutePath().getParent());
+            StringBuilder b = new StringBuilder(java.nio.file.Files.exists(f) ? "" : "off,from,trials,failed,kills,pauses,cuts,blackouts,acked,refused,mid_checks,kills_during_redo,folds,requests,edits,lost_save5,lost_save1\n");
+            b.append(broken).append(',').append(from).append(',').append(count).append(',').append(bad.size());
+            for (long v : sum) b.append(',').append(v);
+            java.nio.file.Files.writeString(f, b.append('\n'), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        }
         System.out.println("끈 것 " + broken + " 실패 " + bad.size());
         bad.stream().limit(a.length > 4 ? Integer.parseInt(a[4]) : 8).forEach(System.out::println);
     }

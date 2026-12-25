@@ -20,7 +20,7 @@ public final class Node implements Raft.Host {
     /** 요청의 결과를 받는 곳. index가 양수면 확정 번호, 음수면 거절, 0이면 시간 초과 */
     public interface Answer { void done(long index); }
 
-    private static final int RAFT = 0, SUB = 1, NOT_READY = 2, FULL = 3, DELTA = 4, ACK = 5, REPORT = 6, STATUS = 7, PROPOSE = 8, IMG = 9, IMG_REQ = 10, ASK = 11, REPLY = 12;
+    private static final int RAFT = 0, SUB = 1, NOT_READY = 2, FULL = 3, DELTA = 4, ACK = 5, REPORT = 6, STATUS = 7, PROPOSE = 8, IMG = 9, IMG_REQ = 10, ASK = 11, REPLY = 12, WAKE = 13;
     private static final int SLICE = 3000, SRC_TIMEOUT = 300, KEEPALIVE = 60, REPORT_EVERY = 30, STATUS_EVERY = 40;
 
     public final int id;
@@ -65,11 +65,17 @@ public final class Node implements Raft.Host {
     private long queryIds;
 
     private final ArrayDeque<byte[]> self = new ArrayDeque<>();
+    /**
+     * 내가 아직 모르는 수정을 반영한 서버의 소식. 그 수정이 나에게도 확정될 때까지 넣지 않는다.
+     * 먼저 넣으면 옛 판이라고 말하면서 새 수정의 영향이 섞인 세계를 보여 주게 된다.
+     */
+    private record Early(int from, long version, byte[] msg) {}
+    private final ArrayDeque<Early> early = new ArrayDeque<>();
     private long nextReport, nextImageAsk;
     /** 시험에서 확정된 기록을 엿본다. */
     public java.util.function.BiConsumer<Long, byte[]> onApply;
     /** 시험에서만 끈다. */
-    public static boolean twoStepFold = true, resyncOnGap = true, spreadDoubt = true;
+    public static boolean twoStepFold = true, resyncOnGap = true, spreadDoubt = true, waitForVersion = true;
     /** 지금까지 사건을 실행한 수(다시 실행 포함) */
     public long executed;
 
@@ -163,6 +169,7 @@ public final class Node implements Raft.Host {
         nowTick = Math.max(nowTick, meta.discard);
         for (Meta.Edit e : meta.edits.values()) nowTick = Math.max(nowTick, e.tick());
         settleAsks();
+        self.add(new byte[]{WAKE});
     }
 
     public void apply(long index, byte[] data) {
@@ -182,6 +189,7 @@ public final class Node implements Raft.Host {
             public void discarded(int h) { if (twoStepFold) foldTo(h); }
         });
         settleAsks();
+        self.add(new byte[]{WAKE});
     }
 
     private void foldTo(int h) {
@@ -295,7 +303,7 @@ public final class Node implements Raft.Host {
         s.progress = h.eng.pending();
         s.at = env.now();
         s.late.add(new long[]{s.sent, s.count > 0 ? s.low : Integer.MAX_VALUE, s.at});
-        Buf o = new Buf().u8(DELTA).num(h.region).num(s.region).i64(s.session).num(s.sent).num(s.progress);
+        Buf o = new Buf().u8(DELTA).num(h.region).num(s.region).i64(s.session).num(meta.version).num(s.sent).num(s.progress);
         writeDoubts(o, h, s.told);
         s.told = h.doubts.size();
         byte[] m = o.num(s.count).raw(s.ops.a, 0, s.ops.n).done();
@@ -336,7 +344,7 @@ public final class Node implements Raft.Host {
                 s.server = from; s.region = who; s.session = session; s.at = t;
                 s.progress = h.eng.pending();
                 h.subs.add(s);
-                Buf o = new Buf().u8(FULL).num(region).num(who).i64(session).num(s.progress);
+                Buf o = new Buf().u8(FULL).num(region).num(who).i64(session).num(meta.version).num(s.progress);
                 writeDoubts(o, h, 0);
                 s.told = h.doubts.size();
                 Wire.feed(o, h.eng.feedFor(who));
@@ -350,7 +358,7 @@ public final class Node implements Raft.Host {
             case FULL -> {
                 int via = b.i32(), region = b.i32();
                 Source s = sourceFor(from, region, via, b.i64());
-                if (s == null || s.synced) return;
+                if (s == null || s.synced || hold(from, b.num(), msg, s, t)) return;
                 int progress = b.i32();
                 Host h = hosts.get(region);
                 readDoubts(b, h);
@@ -365,7 +373,7 @@ public final class Node implements Raft.Host {
             case DELTA -> {
                 int via = b.i32(), region = b.i32();
                 Source s = sourceFor(from, region, via, b.i64());
-                if (s == null) return;
+                if (s == null || hold(from, b.num(), msg, s, t)) return;
                 long seq = b.num();
                 if (seq <= s.recv && s.synced) return;
                 if (!s.synced || seq != s.recv + 1) {
@@ -383,6 +391,12 @@ public final class Node implements Raft.Host {
                     if (k == 0) h.eng.arrive(Wire.ev(b), slot);
                     else if (k == 1) { Ev e = Wire.ev(b); if (resyncOnGap || h.eng.knows(e, slot)) h.eng.withdraw(e, slot); }
                     else { int pos = b.i32(), at = b.i32(); long who = b.i64(); h.eng.neighborTile(pos, at, who, k == 2 ? b.i64() : 0, k == 2); }
+                }
+            }
+            case WAKE -> {
+                for (int n = early.size(); n-- > 0; ) {
+                    Early e = early.poll();
+                    if (e.version > meta.version) early.add(e); else handle(e.from, e.msg);
                 }
             }
             case ACK -> {
@@ -442,6 +456,13 @@ public final class Node implements Raft.Host {
             }
             default -> {}
         }
+    }
+
+    private boolean hold(int from, long version, byte[] msg, Source s, long t) {
+        if (version <= meta.version || !waitForVersion) return false;
+        s.at = t;
+        early.add(new Early(from, version, msg));
+        return true;
     }
 
     private void status(int from, Buf b, long t) {
@@ -718,6 +739,7 @@ public final class Node implements Raft.Host {
             case "fold" -> twoStepFold = false;
             case "resync" -> resyncOnGap = false;
             case "doubt" -> spreadDoubt = false;
+            case "early" -> waitForVersion = false;
             default -> throw new IllegalArgumentException(what);
         }
     }

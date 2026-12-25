@@ -13,8 +13,11 @@ public final class Mesh {
     public final Rules rules;
     private final int size;
 
+    public Mesh(Rules rules, int regionSize) { this(rules, regionSize, null); }
+
+    /** images가 있으면 그 그림에서 시작한다. */
     @SuppressWarnings("unchecked")
-    public Mesh(Rules rules, int regionSize) {
+    public Mesh(Rules rules, int regionSize, Region.Image[] images) {
         this.rules = rules;
         this.size = regionSize;
         int g = rules.map.size / regionSize;
@@ -34,9 +37,15 @@ public final class Mesh {
                     inbox[to].add(() -> regions[to].neighborTile(pos, t, id, val, present));
                 }
             });
-            regions[i].restore(Region.genesis(rules, i, regionSize));
+            regions[i].restore(images == null ? Region.genesis(rules, i, regionSize) : images[i]);
         }
         for (Region a : regions) for (int d = 0; d < 8; d++) if (a.neighbor(d) >= 0) regions[a.neighbor(d)].adopt(a.index, a.feedFor(a.neighbor(d)));
+    }
+
+    public Region.Image[] images(int h) {
+        Region.Image[] a = new Region.Image[regions.length];
+        for (int i = 0; i < a.length; i++) a[i] = regions[i].image(h);
+        return a;
     }
 
     public void command(Ev e) { regions[Region.regionOf(e.pos, rules.map.size, size)].arrive(e, -2); }

@@ -1,0 +1,175 @@
+"""results/*.csv로 docs/RESULTS.md, 그림, README의 표시된 부분을 만든다. 수치를 손으로 옮기지 않기 위한 것이다."""
+import csv, math, pathlib, re, statistics as st
+from collections import OrderedDict
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+NAME = OrderedDict(scratch="처음부터 전부", snapshot="고친 날 저장본부터 전부", plain="고친 날 저장본부터 전부(이력 안 남김)", ours="영향받은 사건만(이 방식)")
+OFF = dict(majority="과반이 아니라 한 대만 써도 확정", sync="디스크에 쓰기 전에 답함", fold="그림을 나눠 주기 전에 과거를 버림",
+           resync="빠진 소식이 있어도 그냥 이어 감", inflight="오는 중인 소식을 세지 않고 확정", doubt="서버를 갈아탄 뒤의 의심을 퍼뜨리지 않음", early="아직 모르는 수정의 영향을 미리 받아들임")
+
+
+def rows(name):
+    with open(ROOT / "results" / name, encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def n(v):
+    return f"{int(v):,}"
+
+
+def ms(v):
+    return f"{v / 1000:.2f}초" if v >= 1000 else f"{v:.0f}ms" if v >= 10 else f"{v:.1f}ms"
+
+
+def pct(list_, q):
+    a = sorted(list_)
+    return a[min(len(a) - 1, math.ceil(q * len(a)) - 1)]
+
+
+def table(head, body):
+    return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(r) + " |" for r in body])
+
+
+# ---------- 읽기 ----------
+redo = rows("redo-256.csv") + rows("redo-512.csv")
+trials, storm = rows("trials.csv"), rows("storm.csv")
+AGES = sorted({float(r["age_days"]) for r in redo if r["age_days"]})
+
+
+def cell(world, age, method, key):
+    return [float(r[key]) for r in redo if r["world"] == str(world) and r["method"] == method and (method == "scratch" or float(r["age_days"]) == age)]
+
+
+def redo_table(world):
+    body = []
+    for a in AGES:
+        ours, plain, snap = (cell(world, a, m, "ms") for m in ("ours", "plain", "snapshot"))
+        share = [100 * o / s for o, s in zip(cell(world, a, "ours", "events"), cell(world, a, "snapshot", "events"))]
+        body.append([f"{a:g}일 전", ms(st.median(ours)), ms(max(ours)), ms(st.median(plain)), ms(st.median(snap)), ms(st.median(cell(world, a, "scratch", "ms"))), f"{st.median(share):.2f}%", f"{max(share):.1f}%"])
+    return table(["고친 때", "이 방식(중앙값)", "이 방식(최악)", "저장본부터, 이력 안 남김", "저장본부터", "처음부터", "다시 실행한 사건 비율(중앙값)", "비율(최악)"], body)
+
+
+def chart():
+    """세계 크기별 작은 그래프 두 개. 세로는 로그 눈금"""
+    W, H, L, T, PW, PH = 960, 400, 66, 74, 320, 250
+    top, low = 4, -2
+    y = lambda v: T + PH * (top - math.log10(max(v, 0.01))) / (top - low)
+    col = dict(ours="#d4532b", snapshot="#4b5563", plain="#8a919c")
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="Pretendard,\'Apple SD Gothic Neo\',\'Malgun Gothic\',sans-serif" role="img" aria-label="과거를 고쳤을 때 다시 계산하는 시간">',
+         f'<rect width="{W}" height="{H}" rx="14" fill="#fffaf0"/>', '<text x="24" y="33" font-size="18" font-weight="700" fill="#2b2a33">과거를 하나 고친 뒤 지금을 다시 만드는 시간 (중앙값, 세로는 10배 눈금)</text>']
+    for k, world in enumerate((256, 512)):
+        x0 = L + k * (PW + 136)
+        x = lambda i: x0 + 18 + i * (PW - 36) / (len(AGES) - 1)
+        o.append(f'<text x="{x0}" y="{T - 14}" font-size="14" font-weight="700" fill="#2b2a33">{world}×{world}칸 세계</text>')
+        for e in range(low, top + 1):
+            o.append(f'<line x1="{x0}" x2="{x0 + PW}" y1="{y(10 ** e):.1f}" y2="{y(10 ** e):.1f}" stroke="#e6dcc8"/>')
+            o.append(f'<text x="{x0 - 8}" y="{y(10 ** e) + 4:.1f}" font-size="12" text-anchor="end" fill="#6f6a63">{ {-2: "0.01ms", -1: "0.1ms", 0: "1ms", 1: "10ms", 2: "0.1초", 3: "1초", 4: "10초"}[e] }</text>')
+        for i, a in enumerate(AGES):
+            o.append(f'<text x="{x(i):.1f}" y="{T + PH + 20}" font-size="12" text-anchor="middle" fill="#6f6a63">{a:g}일 전</text>')
+        for m, c in col.items():
+            v = [st.median(cell(world, a, m, "ms")) for a in AGES]
+            o.append(f'<polyline fill="none" stroke="{c}" stroke-width="{3 if m == "ours" else 2}" stroke-linejoin="round" points="' + " ".join(f"{x(i):.1f},{y(q):.1f}" for i, q in enumerate(v)) + '"/>')
+            for i, q in enumerate(v):
+                o.append(f'<circle cx="{x(i):.1f}" cy="{y(q):.1f}" r="4.5" fill="{c}" stroke="#fffaf0" stroke-width="2"/>')
+    lx = 66
+    for m, name in (("ours", "영향받은 사건만(이 방식)"), ("snapshot", "고친 날 저장본부터 전부"), ("plain", "고친 날 저장본부터 전부(이력 안 남김)")):
+        o.append(f'<rect x="{lx}" y="{H - 30}" width="18" height="4" rx="2" fill="{col[m]}"/><text x="{lx + 25}" y="{H - 24}" font-size="13" fill="#2b2a33">{name}</text>')
+        lx += 250
+    o.append("</svg>")
+    (ROOT / "docs/images").mkdir(parents=True, exist_ok=True)
+    (ROOT / "docs/images/redo.svg").write_text("\n".join(o) + "\n", encoding="utf-8")
+
+
+chart()
+main = [r for r in trials if r["off"] == "none"]
+S = lambda k: sum(int(r[k]) for r in main)
+of = lambda kind: [r for r in storm if r["kind"] == kind]
+stops = [float(r["value"]) for r in of("stop")]
+one = [float(s["value"]) for s, k in zip(of("stop"), of("kill")) if s["at_ms"] == k["at_ms"] and k["value"] == "1" and int(k["extra"]) >= 3]
+kills = int(of("kills")[0]["value"])
+lost, acked = int(of("lost")[0]["value"]), int(of("lost")[0]["extra"])
+answers, shown, checks = [float(r["value"]) for r in of("answer") if float(r["value"]) >= 0], [float(r["value"]) for r in of("shown")], of("verify")
+wrong = sum(max(0, int(r["value"])) for r in checks)
+done = [r for r in checks if int(r["value"]) >= 0]
+seconds = 300
+
+doc = f"""# 실험 결과
+
+이 문서는 scripts/make-results-doc.py가 results/의 파일로 만든다. 손으로 고치지 않는다. 4코어 리눅스 컨테이너(메모리 15GB, Java 21)에서 쟀고, 세계는 모두 합성이다.
+
+## 1. 과거 고치기: 얼마나 다시 계산하나
+25일이 지난 세계에서 과거를 하나 고치고 지금을 다시 만든다. 나무 심기와 번개 치기를 반씩 했고, 실제로 효과가 있는 자리만 골랐다. 네 방식 모두 같은 세계와 같은 수정, 스레드 하나다. 저장본은 하루마다 있다. 수정마다 결과를 정답과 비교했고 모두 같았다.
+
+256×256칸 세계 3개, 시점마다 수정 18번. 하루치 사건은 시점에 따라 다르지만 처음부터 전부 돌리면 약 {n(st.median(cell(256, 1, "scratch", "events")))}개다.
+
+{redo_table(256)}
+
+512×512칸 세계 2개, 시점마다 수정 8번. 처음부터 전부 돌리면 약 {n(st.median(cell(512, 1, "scratch", "events")))}개다.
+
+{redo_table(512)}
+
+![세계 크기별로 다시 계산하는 시간](images/redo.svg)
+
+읽는 법
+- 세계가 네 배로 커지면 전부 다시 돌리는 방식은 그만큼 느려진다. 이 방식은 영향받은 넓이만큼만 걸린다.
+- 오래된 수정일수록 영향이 넓게 퍼져 이득이 준다. 최악의 수정에서는 이력을 남기지 않는 단순한 프로그램보다 느릴 때도 있다. 사건 하나를 다시 실행하는 값이 더 비싸기 때문이다.
+- 이력을 남기지 않는 방식은 빠르지만, 한 번 돌리고 나면 과거로 돌아가 보거나 이유를 거슬러 올라갈 수 없다.
+
+## 2. 가상 시계 시험: 서버를 계속 죽여도 맞나
+서버 5대의 코드 전체를 가상 시계와 가상 네트워크에서 돌린다. 한 판은 가상 시간 12초 동안 과거를 계속 고치면서 서버를 죽이고, 멈추고, 연결을 끊고, 소식을 잃게 한다. 끝나면 정답과 비교하고, 구역마다 두 벌이 모두 확인받은 상태로 돌아왔는지도 본다.
+
+{table(["항목", "값"], [["판 수", n(S("trials"))], ["강제 종료", n(S("kills")) + "번"], ["그중 과거를 다시 계산하는 중을 노린 종료", n(S("kills_during_redo")) + "번"], ["일시 정지, 연결 단절", f'{n(S("pauses"))}번, {n(S("cuts"))}번'], ["다섯 대 모두 종료", n(S("blackouts")) + "번"], ["기록됐다고 답한 수정과 취소", n(S("acked")) + "개"], ["도는 도중에 정답과 비교한 횟수", n(S("mid_checks")) + "번"], ["**실패한 판(세계가 다르거나, 답한 수정이 사라지거나, 제 모양으로 돌아오지 못함)**", f'**{n(S("failed"))}**']])}
+
+### 저장 간격 방식과 비교
+같은 판의 같은 종료 시각과 같은 수정을, 구역마다 서버 한 대가 맡고 일정 간격으로 저장하는 방식에 넣어 계산했다. 답한 뒤 다음 저장 전에 그 서버가 죽으면 잃은 것으로 센다. 실제로 만들어 돌린 것이 아니라 기록으로 계산한 값이다.
+
+{table(["방식", "답한 수정", "잃은 수정"], [["5초마다 저장", n(S("edits")), f'{n(S("lost_save5"))}개({100 * S("lost_save5") / S("edits"):.1f}%)'], ["1초마다 저장", n(S("edits")), f'{n(S("lost_save1"))}개({100 * S("lost_save1") / S("edits"):.1f}%)'], ["이 방식", n(S("edits")), "**0개**" if S("failed") == 0 else "실패한 판 확인 필요"]])}
+
+### 안전장치를 끄면 시험이 잡아내나
+시험이 느슨해서 통과하는 것이 아닌지 보려고 안전장치를 하나씩 끄고 1,000판씩 돌렸다. 하나라도 실패하면 잡아낸 것이다.
+
+{table(["끈 것", "실패한 판"], [[OFF[r["off"]], f'{n(r["failed"])} / {n(r["trials"])}'] for r in trials if r["off"] != "none"])}
+
+## 3. 실제 서버를 5분 동안 계속 죽이기
+진짜 프로세스 5개를 띄우고, 화면과 같은 통로로 0.3~1초마다 과거를 고치면서 2.5~4.5초마다 살아 있는 서버를 강제 종료했다. 여섯 번에 한 번은 두 대를 잇달아 죽였다. 죽은 서버는 7초 뒤 다시 켜진다.
+
+{table(["항목", "값"], [["강제 종료한 서버", f"{n(kills)}대"], ["기록됐다고 답한 수정", f"{n(acked)}개"], ["**그중 사라진 수정**", f"**{n(lost)}개**"], ["정답과 비교", f"{len(done)}번, 틀린 칸 {n(wrong)}개"], ["종료 뒤 세계가 멈춘 시간(중앙값 / 95% / 최대)", f"{ms(st.median(stops))} / {ms(pct(stops, .95))} / {ms(max(stops))}"], ["과반이 살아 있고 한 대만 죽었을 때(중앙값 / 최대)", f"{ms(st.median(one))} / {ms(max(one))}"], ["수정에 답하기까지(중앙값 / 95%)", f"{ms(st.median(answers))} / {ms(pct(answers, .95))}"], ["수정이 화면에 확정되기까지(중앙값 / 95%)", f"{ms(st.median(shown))} / {ms(pct(shown, .95))}"]])}
+
+상태를 0.1초마다 받아 재므로 시간에는 0.1초쯤의 오차가 있다. 종료 뒤 2.3초까지만 재고, 과반이 죽어 있는 동안의 긴 멈춤은 그 뒤로도 이어질 수 있다.
+"""
+(ROOT / "docs/RESULTS.md").write_text(doc, encoding="utf-8")
+
+o1, s1 = st.median(cell(512, 1, "ours", "ms")), st.median(cell(512, 1, "snapshot", "ms"))
+summary = f"""<table>
+<tr>
+<td align="center" width="25%"><b>{n(S("failed"))}판</b><br>장애 시험 {n(S("trials"))}판 중 정답과 달랐던 판</td>
+<td align="center" width="25%"><b>{n(S("kills"))}번</b><br>그동안 서버를 강제 종료한 횟수</td>
+<td align="center" width="25%"><b>{n(lost)}개</b><br>실제 서버를 {n(kills)}대 죽이는 동안 사라진 수정({n(acked)}개 중)</td>
+<td align="center" width="25%"><b>{ms(st.median(stops))}</b><br>서버가 죽은 뒤 세계가 멈춘 시간(중앙값)</td>
+</tr>
+</table>"""
+
+
+def short(world):
+    return [[f"{a:g}일 전", f'{st.median(100 * o / s for o, s in zip(cell(world, a, "ours", "events"), cell(world, a, "snapshot", "events"))):.2f}%', f'**{ms(st.median(cell(world, a, "ours", "ms")))}**', ms(st.median(cell(world, a, "plain", "ms"))), ms(st.median(cell(world, a, "snapshot", "ms")))] for a in AGES]
+
+
+results = f"""{table(["고친 때", "다시 실행한 사건", "이 방식", "저장본부터 전부(이력 안 남김)", "저장본부터 전부"], short(512))}
+
+512×512칸 세계에서 과거를 하나 고친 뒤 지금을 다시 만든 시간의 중앙값입니다. 오래된 수정일수록 영향이 넓게 퍼져 이득이 줄고, 최악의 수정은 {ms(max(cell(512, AGES[-1], "ours", "ms")))}가 걸렸습니다.
+
+| 서버를 죽이면서 | 결과 |
+|---|---|
+| 가상 시계 시험 {n(S("trials"))}판, 강제 종료 {n(S("kills"))}번 | 실패 {n(S("failed"))}판 |
+| 같은 장애에서 5초마다 저장하는 방식이었다면(계산) | 수정 {n(S("edits"))}개 중 {n(S("lost_save5"))}개를 잃음 |
+| 안전장치 {sum(r['off'] != 'none' for r in trials)}개를 하나씩 끄고 1,000판씩 | {sum(int(r["failed"]) > 0 for r in trials if r["off"] != "none")}개를 시험이 잡아냄 |
+| 실제 서버 5개를 5분 동안 {n(kills)}대 종료 | 사라진 수정 {n(lost)}개, 틀린 칸 {n(wrong)}개 |
+| 수정이 화면에 확정되기까지 | 중앙값 {ms(st.median(shown))}, 95% {ms(pct(shown, .95))} |"""
+
+f = ROOT / "README.md"
+if f.exists():
+    t = f.read_text(encoding="utf-8")
+    for name, body in (("summary", summary), ("results", results)):
+        t = re.sub(rf"(<!-- {name}:start.*?-->\n).*?(\n<!-- {name}:end -->)", lambda m: m[1] + body + m[2], t, flags=re.S)
+    f.write_text(t, encoding="utf-8")
+print("docs/RESULTS.md, docs/images/redo.svg, README.md를 만들었습니다")

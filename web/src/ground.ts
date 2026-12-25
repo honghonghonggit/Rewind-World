@@ -31,7 +31,11 @@ export function paintGround(info: Info): HTMLCanvasElement[] {
       const w = mix(0), s = mix(1), h = mix(3), q = rnd(px + ox * n, py + oy * n);
       let col;
       if (w > .5) col = w > .97 ? (rnd((px + ox * n) >> 2, py + oy * n) < .025 ? COL.water : COL.deep) : w > .72 ? COL.water : COL.shore;
-      else if (h > .5) col = h < .62 ? COL.hill2 : q < .14 ? COL.hill3 : q > .86 ? COL.hill2 : COL.hill;
+      else if (h > .5) {
+        // 비스듬한 결을 넣어 바위산처럼 보이게 한다
+        const X = px + ox * n, Y = py + oy * n, m = soft(X + Y * .6, Y * 1.6, 26) * .6 + soft(X, Y, 9) * .4, z = m < .5 ? COL.hill2 : COL.hill3, k = Math.min(1, Math.abs(m - .5) * 3);
+        col = h < .6 ? COL.hill2 : COL.hill.map((c, i) => c + (z[i] - c) * k + (q - .5) * 7);
+      }
       else if (w + s > .5) col = q < .12 ? COL.sand2 : COL.sand;
       else {
         // 넓게 번지는 밝고 어두운 풀, 드문 풀잎과 꽃
