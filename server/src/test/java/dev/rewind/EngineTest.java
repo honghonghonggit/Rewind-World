@@ -17,7 +17,7 @@ class EngineTest {
 
     private static Ev anywhere(Random rnd, Rules rules, int index) {
         int op = rnd.nextInt(5), pos = op == Rules.GIFT ? rules.map.sites[rnd.nextInt(rules.map.sites.length)] : rnd.nextInt(SIZE * SIZE);
-        return Rules.commandEvent(1 + rnd.nextInt(T - 1), index, 0, pos, op);
+        return Rules.commandEvent(1 + rnd.nextInt(T - 1), index, 0, pos, op, index);
     }
     private static Ev copy(Ev e) { return new Ev(e.t, e.id, e.pos, e.type, e.st, e.st2, e.fromT, e.fromPos); }
 
@@ -71,7 +71,7 @@ class EngineTest {
         assertEquals(m.digest(T), n.digest(T));
         // 굳힌 뒤에도 남은 과거는 고칠 수 있다
         for (Region r : m.regions) r.fold(700);
-        Ev e = Rules.commandEvent(900, 1, 0, rules.map.sites[0] + 5, Rules.STRIKE);
+        Ev e = Rules.commandEvent(900, 1, 0, rules.map.sites[0] + 5, Rules.STRIKE, 1);
         m.command(copy(e)); n.command(copy(e));
         m.run(T, 48); n.run(T, 48);
         Reference r = new Reference(rules);

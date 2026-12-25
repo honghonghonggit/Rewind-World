@@ -120,10 +120,11 @@ public final class Node implements Raft.Host {
         public void event(int to, Ev e, boolean add) {
             for (Subscriber s : subs) if (s.region == to) { s.ops.u8(add ? 0 : 1); Wire.ev(s.ops, e); s.count++; s.low = Math.min(s.low, e.t); }
         }
-        public void tile(int to, int pos, int t, long tid, long val, boolean present) {
+        public void tile(int to, int pos, int t, long tid, long val, boolean present, Ev.Cause why) {
             for (Subscriber s : subs) if (s.region == to) {
                 s.ops.u8(present ? 2 : 3).num(pos).num(t).i64(tid);
                 if (present) s.ops.i64(val);
+                else { s.ops.bool(why != null); if (why != null) s.ops.num(why.t()).i64(why.id()).num(why.pos()); }
                 s.count++;
                 s.low = Math.min(s.low, t);
             }
@@ -392,7 +393,7 @@ public final class Node implements Raft.Host {
                     int k = b.u8();
                     if (k == 0) h.eng.arrive(Wire.ev(b), slot);
                     else if (k == 1) { Ev e = Wire.ev(b); if (resyncOnGap || h.eng.knows(e, slot)) h.eng.withdraw(e, slot); }
-                    else { int pos = b.i32(), at = b.i32(); long who = b.i64(); h.eng.neighborTile(pos, at, who, k == 2 ? b.i64() : 0, k == 2); }
+                    else { int pos = b.i32(), at = b.i32(); long who = b.i64(); if (k == 2) h.eng.neighborTile(pos, at, who, b.i64(), true, null); else h.eng.neighborTile(pos, at, who, 0, false, b.bool() ? new Ev.Cause(b.i32(), b.i64(), b.i32()) : null); }
                 }
             }
             case WAKE -> {
@@ -432,10 +433,11 @@ public final class Node implements Raft.Host {
                 long req = b.i64();
                 if (meta.requests.containsKey(req) || !proposed.add(req)) return;
                 if (kind == Meta.CANCEL) { raft.propose(Meta.cancel(req, b.num())); return; }
+                long luck = b.i64();
                 int tick = b.i32();
                 int[] spots = new int[b.i32()];
                 for (int i = 0; i < spots.length; i++) spots[i] = b.i32();
-                raft.propose(Meta.edit(req, tick < 0 || tick > nowTick ? nowTick + 1 : tick, spots));
+                raft.propose(Meta.edit(req, luck, tick < 0 || tick > nowTick ? nowTick + 1 : tick, spots));
             }
             case IMG -> { int h = b.i32(), r = b.i32(); keep(h, r, b.bytes()); }
             case IMG_REQ -> {
@@ -446,7 +448,7 @@ public final class Node implements Raft.Host {
             case ASK -> {
                 long q = b.num();
                 Host h = hosts.get(b.i32());
-                byte[] a = h == null ? null : View.answer(h.eng, h.region, meta.version, b);
+                byte[] a = h == null ? null : View.answer(h.eng, h.region, meta.version, h.ready, b);
                 Buf o = new Buf().u8(REPLY).num(q).bool(a != null);
                 if (a != null) o.raw(a, 0, a.length);
                 to(from, o.done());
@@ -688,9 +690,11 @@ public final class Node implements Raft.Host {
     }
 
     // ---------- 화면 쪽 ----------
-    /** tick이 -1이면 지금. spots는 (칸, 할 일)의 짝 */
-    public void edit(long req, int tick, int[] spots, Answer a) {
-        Buf b = new Buf().u8(PROPOSE).u8(Meta.EDIT).i64(req).num(tick).num(spots.length);
+    /** tick이 -1이면 지금. spots는 (칸, 할 일)의 짝. 우연을 정하는 숫자는 요청 번호를 그대로 쓴다. */
+    public void edit(long req, int tick, int[] spots, Answer a) { edit(req, req, tick, spots, a); }
+    /** 미리 돌려 본 수정은 그때 쓴 luck을 그대로 보내야 같은 결과가 된다. */
+    public void edit(long req, long luck, int tick, int[] spots, Answer a) {
+        Buf b = new Buf().u8(PROPOSE).u8(Meta.EDIT).i64(req).i64(luck).num(tick).num(spots.length);
         for (int s : spots) b.num(s);
         ask(req, b.done(), a);
     }

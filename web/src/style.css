@@ -68,6 +68,13 @@ h2 { font-size: 15px; font-weight: 800; }
 .chain { list-style: none; padding: 0; margin-top: 11px; } .chain li { position: relative; padding: 0 0 11px 23px; line-height: 1.35; } .chain li:before { content: ''; position: absolute; left: 4px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: #dccdae; } .chain li:not(:last-child):after { content: ''; position: absolute; left: 8px; top: 16px; bottom: -6px; width: 2px; background: #dccdae; } .chain li:first-child:before, .chain li:last-child:before { background: var(--go); } .chain small { display: block; color: var(--soft); font-size: 12.5px; } .chain button { text-align: left; font-weight: 800; } .chain button:hover { text-decoration: underline; }
 .load { height: 8px; border-radius: 4px; background: #eadfc8; overflow: hidden; margin-top: 12px; } .load i { display: block; height: 100%; width: 0; background: var(--go); }
 
+.asks { display: grid; gap: 7px; margin-top: 12px; } .asks button { padding: 10px 12px; border-radius: 10px; background: #fdf0c4; font-weight: 800; text-align: left; } .asks button:hover { background: #fbe49a; }
+.tries { margin-top: 8px; color: var(--soft); } .tries b { font: 400 40px/1 DoHyeon, sans-serif; color: var(--go); margin-right: 4px; }
+.finds { list-style: none; padding: 0; margin-top: 13px; display: grid; gap: 7px; } .finds li { display: flex; align-items: center; gap: 8px; padding: 9px 9px 9px 12px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
+.finds [data-see] { flex: 1; padding: 0; text-align: left; line-height: 1.3; } .finds small { display: block; color: var(--soft); font-size: 12.5px; } .finds .do { flex: none; padding: 9px 12px; border-radius: 9px; background: var(--go); color: #fff; font-weight: 800; } .finds .do:hover { background: #b53a16; }
+.kept { margin-top: 10px; padding: 10px 12px; border-radius: 11px; background: #e6f1dc; font-size: 13.5px; } .kept.no { background: #fbdcd6; } .kept b { display: block; font-size: 15.5px; } .pair.one { grid-template-columns: 1fr; } .pair.three { grid-template-columns: repeat(3, 1fr); }
+@media (min-width: 821px) { body:has(.kept) #mini { display: none; } #left:has(.kept) { bottom: 108px; } }
+
 #toast { position: fixed; left: 50%; top: 24px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 11px 20px; border-radius: 12px; font-weight: 800; box-shadow: 0 8px 24px #0004; max-width: 90vw; }
 #wait { position: fixed; inset: 0; display: grid; place-items: center; background: #3a7794; color: var(--paper); font: 400 26px DoHyeon, sans-serif; transition: opacity .5s; } #wait.done { opacity: 0; pointer-events: none; } #wait b { font-weight: 400; }
 
@@ -82,7 +89,7 @@ h2 { font-size: 15px; font-weight: 800; }
   #left { width: auto; right: 8px; bottom: 218px; justify-content: space-between; } #head { padding: 9px 13px; } h1 { font-size: 20px; } #head p { font-size: 13px; }
   #side { top: 96px; left: 8px; right: 8px; width: auto; padding: 9px; } .count, #sideNote, #side .row, #servers div { display: none; }
   #servers { grid-template-columns: repeat(5, 1fr); margin-bottom: 7px; } #servers li { flex-direction: column; padding: 6px 3px; gap: 4px; } #servers button { padding: 5px 9px; font-size: 13px; } .wide { padding: 8px; }
-  #mini { display: none; } #tools { bottom: 128px; } #tools button { width: 58px; font-size: 11.5px; } #tools canvas { width: 27px; height: 27px; }
+  #mini { display: none; } #tools { bottom: 128px; } #tools { gap: 1px; padding: 6px; } #tools button { width: 51px; padding: 6px 0; font-size: 11px; } #tools canvas { width: 27px; height: 27px; }
   #time { height: 112px; flex-wrap: wrap; padding: 6px 12px; gap: 4px 9px; } #bar { flex: 1 0 100%; order: 9; height: 44px; padding-top: 18px; } #clock { flex: 1; } #play { width: 38px; height: 38px; } #live { padding: 7px 11px; }
   #panel { max-height: 58vh; padding: 12px 14px 13px; margin-top: auto; } #panel p { font-size: 13px; margin-top: 3px; }
   .big { font-size: 36px; margin-top: 2px; } .big small { font-size: 17px; } .delta { font-size: 13.5px; gap: 0 12px; margin: 5px 0 8px; } .pair button { padding: 8px 6px; }
@@ -90,5 +97,5 @@ h2 { font-size: 15px; font-weight: 800; }
   body:has(#panel:not([hidden])) :is(#head, #side, #tools) { display: none; } #left:has(#panel:not([hidden])) { bottom: 128px; }
   #panel:has(.big) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 6px; } #panel:has(.big) > :not(.pair) { grid-column: 1 / -1; } #panel:has(.big) .pair { display: contents; } #panel:has(.big) button { font-size: 13px; }
   /* 판에 가리지 않는 위쪽 가운데로 지도를 올린다 */
-  #map { transition: transform .5s; } body:has(#panel:not([hidden]) .load) #map { transform: translateY(-100px); } body:has(#panel:not([hidden]) .big) #map { transform: translateY(-212px); }
+  #map { transition: transform .5s; } body:has(#panel:not([hidden]) .load) #map { transform: translateY(-100px); } body:has(#panel:not([hidden]) .big) #map { transform: translateY(-212px); } body:has(#panel:not([hidden]) :is(.finds, .chain)) #map { transform: translateY(-170px); }
 }

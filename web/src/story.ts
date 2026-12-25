@@ -45,7 +45,7 @@ export async function trace(net: Net, info: Info, pos: number, tick: number): Pr
 
 function say(e: Raw): string {
   switch (e.type) {
-    case 9: return `방문자가 ${DEEDS[e.op] ?? '고침'}`;
+    case 9: return `방문자가 ${DEEDS[e.op & 7] ?? '고침'}`;
     case 1: return e.wrote ? '나무가 늙어 쓰러짐' : '나무가 씨앗을 날림';
     case 2: return e.wrote ? '씨앗이 싹을 틔움' : '';
     case 3: return e.wrote ? '집이 낡아 무너짐' : '집에서 아이가 태어남';

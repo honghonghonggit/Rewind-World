@@ -8,9 +8,9 @@ import dev.rewind.world.Ev;
 final class View {
     private View() {}
 
-    static byte[] answer(Region r, int region, long version, Buf ask) {
+    static byte[] answer(Region r, int region, long version, boolean sure, Buf ask) {
         return switch (ask.u8()) {
-            case 0 -> span(r, region, version, ask.i32(), ask.i32(), ask.bool(), ask.bool());
+            case 0 -> span(r, region, version, sure, ask.i32(), ask.i32(), ask.bool(), ask.bool());
             case 1 -> why(r, ask.i32(), ask.i32());
             case 2 -> trace(r, ask.i32(), ask.i64(), ask.i32());
             default -> null;
@@ -18,8 +18,10 @@ final class View {
     }
 
     /** (t1, t2] 사이에 일어난 일. whole이면 t1 순간의 칸 전체, people이면 길 위의 행위자도 */
-    private static byte[] span(Region r, int region, long version, int t1, int t2, boolean whole, boolean people) {
+    private static byte[] span(Region r, int region, long version, boolean sure, int t1, int t2, boolean whole, boolean people) {
         if (t1 < r.base) return null;
+        // 세계 전체를 묻는 것은 비교하려는 것이다. 막 이어받아 아직 확인받지 못했거나 계산이 덜 끝난 구역은 답하지 않고 다시 묻게 한다
+        if (whole && (!sure || r.pending() <= t2)) return null;
         Buf b = new Buf().num(region).num(version).num(t1).num(t2).bool(whole);
         if (whole) {
             Buf q = new Buf();

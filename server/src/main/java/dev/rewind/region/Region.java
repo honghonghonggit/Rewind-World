@@ -4,20 +4,19 @@ import dev.rewind.world.*;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.PriorityQueue;
 
 /**
  * 구역 하나의 과거와 지금. 사건이 끼어들거나 빠지면 영향받은 사건만 다시 실행한다.
  * 세계가 앞으로 가는 것, 과거를 고치는 것, 옆 구역의 늦은 소식, 장애 복구가 모두 step() 하나로 처리된다.
  */
 public final class Region implements Rules.View {
-    private static final int CHUNK = 8, S = Rules.SIGHT;
+    private static final int CHUNK = 4, S = Rules.SIGHT;
 
     /** 옆 구역에 보내는 소식을 받는 곳 */
     public interface Port {
         void event(int toRegion, Ev e, boolean add);
-        /** 칸 이력 한 줄. present가 false면 그 줄이 없어졌다는 뜻 */
-        void tile(int toRegion, int pos, int t, long id, long val, boolean present);
+        /** 칸 이력 한 줄. present가 false면 그 줄이 없어졌다는 뜻이고 why는 그것을 없앤 일 */
+        void tile(int toRegion, int pos, int t, long id, long val, boolean present, Ev.Cause why);
     }
 
     public final int index, size, x0, y0, grid;
@@ -25,9 +24,9 @@ public final class Region implements Rules.View {
     private final Rules rules;
     private final Port port;
     private final History[] tiles;   // 우리 칸과 둘레 2칸
-    private final EvList[] events;   // 8x8칸마다. 아직 실행 안 한 사건도 들어 있다
+    private final EvList[] events;   // 4x4칸마다. 아직 실행 안 한 사건도 들어 있다
     private final EvList[] sent = new EvList[8]; // 옆 구역으로 보낸 사건. 다시 맞출 때 쓴다
-    private final PriorityQueue<Ev> todo = new PriorityQueue<>((a, b) -> Ev.cmp(a.t, a.id, b.t, b.id));
+    private final Heap todo = new Heap();
     private final Rules.Out out = new Rules.Out();
 
     /** 이 틱까지는 굳혀서 이력이 없다. */
@@ -130,13 +129,13 @@ public final class Region implements Rules.View {
         if (what.t <= base) return;
         Ev e = chunkAt(what.pos).find(what, via);
         if (e == null) throw new IllegalStateException("없는 사건의 취소: " + what + " 자리 " + via);
-        kill(e, null);
+        kill(e, what.cause);
     }
 
     public boolean knows(Ev what, int via) { return what.t <= base || chunkAt(what.pos).find(what, via) != null; }
 
     /** 옆 구역 칸의 이력 한 줄이 바뀌었다. */
-    public void neighborTile(int pos, int t, long id, long val, boolean present) {
+    public void neighborTile(int pos, int t, long id, long val, boolean present, Ev.Cause why) {
         if (t <= base) return;
         History h = tileAt(pos);
         long old = h.after(t, id);
@@ -150,7 +149,7 @@ public final class Region implements Rules.View {
                 h.w.add(p);
             }
         } else if (has) h.w.removeAt(i);
-        if (h.after(t, id) != old) touched(pos, h, t, id, new Ev.Cause(t, id, pos));
+        if (h.after(t, id) != old) touched(pos, h, t, id, present ? new Ev.Cause(t, id, pos) : why);
     }
 
     private void push(Ev e) {
@@ -167,7 +166,7 @@ public final class Region implements Rules.View {
 
     // ---------- 실행 ----------
     /** 남은 일 중 가장 이른 틱. 앞으로 일어날 일도 포함한다. */
-    public int pending() { return todo.isEmpty() ? Integer.MAX_VALUE : todo.peek().t; }
+    public int pending() { return todo.isEmpty() ? Integer.MAX_VALUE : todo.first(); }
 
     /** now 틱까지 많아야 limit개를 처리한다. 다 끝났으면 true */
     public boolean run(int now, int limit) {
@@ -212,7 +211,7 @@ public final class Region implements Rules.View {
         live.outs = gone.outs;
         if (gone.wrote) {
             EvList w = tileAt(gone.pos).w;
-            w.a[w.indexOf(gone)] = live;
+            w.put(w.indexOf(gone), live);
         }
         chunkAt(gone.pos).remove(gone);
         gone.done = false;
@@ -222,9 +221,10 @@ public final class Region implements Rules.View {
         chunkAt(e.pos).remove(e);
         if (!e.done) return;
         undone++;
-        Ev.Cause why = new Ev.Cause(e.t, e.id, e.pos);
-        if (e.wrote) change(e, false, 0, e.cause != null ? why : null);
-        for (Ev o : e.outs) retract(o, e.cause != null ? why : null);
+        // 없어진 사건을 원인으로 적으면 나중에 거슬러 올라갈 때 거기서 끊긴다. 그래서 이 사건을 없앤 일을 대신 적는다
+        Ev.Cause why = e.cause;
+        if (e.wrote) change(e, false, 0, why);
+        for (Ev o : e.outs) retract(o, why);
         e.outs = Ev.NONE;
         e.done = false;
     }
@@ -274,6 +274,7 @@ public final class Region implements Rules.View {
         if (owns(o.pos)) { kill(o, why); return; }
         int to = regionOf(o.pos, world, size);
         sent[slotOf(to)].remove(o);
+        if (why != null) o.cause = why;
         port.event(to, o, false);
     }
 
@@ -290,7 +291,7 @@ public final class Region implements Rules.View {
             boolean present = false;
             long v = 0;
             for (int i = h.w.from(e.t, e.id); i < h.w.n && h.w.a[i].t == e.t && h.w.a[i].id == e.id; i++) { present = true; v = h.w.a[i].val; }
-            for (int d = 0; d < 8; d++) if (near(e.pos, d)) port.tile(neighbor(d), e.pos, e.t, e.id, v, present);
+            for (int d = 0; d < 8; d++) if (near(e.pos, d)) port.tile(neighbor(d), e.pos, e.t, e.id, v, present, why);
         }
         if (h.after(e.t, e.id) != old) touched(e.pos, h, e.t, e.id, why);
     }
@@ -301,15 +302,20 @@ public final class Region implements Rules.View {
         long endId = 0;
         if (k < h.w.n) { endT = h.w.a[k].t; endId = h.w.a[k].id; }
         int x = pos % world, y = pos / world;
+        int near = pos - S * world - S, rows = (2 * S + 1) * world; // 나눗셈이 비싸서 다섯 줄 밖은 빼기 한 번으로 거른다
         int cx0 = Math.max(0, x - S - x0) / CHUNK, cx1 = Math.min(size - 1, x + S - x0) / CHUNK;
         int cy0 = Math.max(0, y - S - y0) / CHUNK, cy1 = Math.min(size - 1, y + S - y0) / CHUNK;
         for (int cy = cy0; cy <= cy1; cy++) for (int cx = cx0; cx <= cx1; cx++) {
             EvList l = events[cy * chunks + cx];
             for (int i = l.after(t, id); i < l.n; i++) {
+                if (l.t[i] > endT) break;
+                int p = l.pos[i] - near;
+                if (p < 0 || p >= rows) continue;
+                int far = Math.max(Math.abs(p % world - S), Math.abs(p / world - S));
+                if (far > S) continue;
                 Ev e = l.a[i];
-                if (e.t > endT || e.t == endT && e.id > endId) break;
-                if (!e.done || e.queued || e.reach < 0) continue;
-                if (Math.max(Math.abs(e.pos % world - x), Math.abs(e.pos / world - y)) > e.reach) continue;
+                if (e.t == endT && e.id > endId) break;
+                if (!e.done || e.queued || far > e.reach) continue;
                 if (why != null) e.cause = why;
                 push(e);
             }
@@ -377,12 +383,12 @@ public final class Region implements Rules.View {
                 int m = 0;
                 for (long[] w : vs) {
                     if (w[1] <= since) continue;
-                    while (m < mine.size() && Ev.cmp(mine.get(m).t, mine.get(m).id, (int) w[1], w[2]) < 0) { Ev e = mine.get(m++); low = Math.min(low, e.t); neighborTile(pos, e.t, e.id, 0, false); }
+                    while (m < mine.size() && Ev.cmp(mine.get(m).t, mine.get(m).id, (int) w[1], w[2]) < 0) { Ev e = mine.get(m++); low = Math.min(low, e.t); neighborTile(pos, e.t, e.id, 0, false, null); }
                     if (m < mine.size() && mine.get(m).t == w[1] && mine.get(m).id == w[2] && mine.get(m++).val == w[3]) continue;
                     low = Math.min(low, (int) w[1]);
-                    neighborTile(pos, (int) w[1], w[2], w[3], true);
+                    neighborTile(pos, (int) w[1], w[2], w[3], true, null);
                 }
-                while (m < mine.size()) { Ev e = mine.get(m++); low = Math.min(low, e.t); neighborTile(pos, e.t, e.id, 0, false); }
+                while (m < mine.size()) { Ev e = mine.get(m++); low = Math.min(low, e.t); neighborTile(pos, e.t, e.id, 0, false, null); }
             }
         return low;
     }
@@ -473,6 +479,68 @@ public final class Region implements Rules.View {
             Ev e = l.a[i];
             if (e.fromT < t2 && !e.dead && (e.type == Ev.RESIDENT || e.type == Ev.STORM || e.type == Ev.SEED || e.type == Ev.EMBER)) sink.accept(e);
         }
+    }
+
+    // ---------- 가정 계산(WhatIf)이 읽는 것 ----------
+    long before(int pos, int t, long id) { return tileAt(pos).before(t, id); }
+    long after(int pos, int t, long id) { return tileAt(pos).after(t, id); }
+    /** 이 칸을 (t, id) 뒤에 읽은 사건. 이 칸이 다음에 쓰일 때까지만 */
+    void readers(int pos, int t, long id, java.util.function.Consumer<Ev> sink) {
+        EvList w = tileAt(pos).w;
+        int k = w.after(t, id), endT = k < w.n ? w.a[k].t : Integer.MAX_VALUE;
+        long endId = k < w.n ? w.a[k].id : 0;
+        int x = pos % world, y = pos / world;
+        int near = pos - S * world - S, rows = (2 * S + 1) * world; // 나눗셈이 비싸서 다섯 줄 밖은 빼기 한 번으로 거른다
+        for (int cy = Math.max(0, y - S) / CHUNK; cy <= Math.min(size - 1, y + S) / CHUNK; cy++) for (int cx = Math.max(0, x - S) / CHUNK; cx <= Math.min(size - 1, x + S) / CHUNK; cx++) {
+            EvList l = events[cy * chunks + cx];
+            for (int i = l.after(t, id); i < l.n; i++) {
+                if (l.t[i] > endT) break;
+                int p = l.pos[i] - near;
+                if (p < 0 || p >= rows) continue;
+                int far = Math.max(Math.abs(p % world - S), Math.abs(p / world - S));
+                if (far > S) continue;
+                Ev e = l.a[i];
+                if (e.t == endT && e.id > endId) break;
+                if (e.done && far <= e.reach) sink.accept(e);
+            }
+        }
+        if (k < w.n) sink.accept(w.a[k]);
+    }
+
+    /** t 뒤에 있는 수정들. 그림에는 들어 있지 않다. */
+    public List<Ev> commandsAfter(int t) {
+        List<Ev> found = new ArrayList<>();
+        for (EvList l : events) for (int i = l.after(t, Long.MAX_VALUE); i < l.n; i++) if (l.a[i].type == Ev.COMMAND && !l.a[i].dead) found.add(l.a[i]);
+        return found;
+    }
+
+    /** 이 사건을 내보낸 사건. 굳힌 과거거나 처음부터 있던 것이면 null */
+    public Ev parentOf(Ev e) {
+        if (e.type == Ev.COMMAND || e.fromT <= base) return null;
+        EvList l = chunkAt(e.fromPos);
+        for (int i = l.from(e.fromT, Long.MIN_VALUE); i < l.n && l.t[i] == e.fromT; i++)
+            if (l.pos[i] == e.fromPos) for (Ev o : l.a[i].outs) if (o == e) return l.a[i];
+        return null;
+    }
+
+    /** (t, id) 직전에 이 칸에 마지막으로 쓴 사건 */
+    public Ev writerBefore(int pos, int t, long id) {
+        EvList w = tileAt(pos).w;
+        int i = w.from(t, id);
+        return i == 0 ? null : w.a[i - 1];
+    }
+
+    /** (t1, t2] 사이에 이 칸에서 far칸 안에서 일어난 사건 */
+    public List<Ev> around(int pos, int far, int t1, int t2) {
+        List<Ev> found = new ArrayList<>();
+        int x = pos % world, y = pos / world;
+        for (int cy = Math.max(y0, y - far) / CHUNK; cy <= Math.min(y0 + size - 1, y + far) / CHUNK; cy++)
+            for (int cx = Math.max(x0, x - far) / CHUNK; cx <= Math.min(x0 + size - 1, x + far) / CHUNK; cx++) {
+                EvList l = events[(cy - y0 / CHUNK) * chunks + cx - x0 / CHUNK];
+                for (int i = l.after(t1, Long.MAX_VALUE); i < l.n && l.t[i] <= t2; i++)
+                    if (Math.abs(l.pos[i] % world - x) <= far && Math.abs(l.pos[i] / world - y) <= far && l.a[i].done) found.add(l.a[i]);
+            }
+        return found;
     }
 
     public Ev lookup(int t, long id, int pos) {

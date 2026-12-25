@@ -29,7 +29,7 @@ export interface Status {
   kills: number; acked: number; lost: number; stop: number; viewers: number; up: number;
 }
 
-export const VIEW = 1, EDIT = 2, CANCEL = 3, HISTORY = 4, KILL = 5, VERIFY = 7;
+export const VIEW = 1, EDIT = 2, CANCEL = 3, HISTORY = 4, KILL = 5, VERIFY = 7, FIND = 8, FOUND = 9, STOP = 10;
 
 export class Net {
   private ws?: WebSocket;

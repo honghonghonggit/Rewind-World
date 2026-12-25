@@ -20,7 +20,7 @@ mvn package
 java -jar target\rewind-world.jar
 ```
 브라우저에서 http://localhost:8080 을 연다. 서버 프로세스 다섯 개는 자동으로 뜨고, Ctrl+C를 누르면 모두 꺼진다.
-세계는 `server\.run` 폴더에 저장된다. 다시 실행하면 이어지고, 새 세계를 원하면 이 폴더를 지운다.
+세계는 `server\.run` 폴더에 저장된다. 다시 실행하면 이어지고, 새 세계를 원하면 이 폴더를 지운다. 기록 형식이 바뀌면 안쪽의 다른 폴더에 새로 시작하므로 옛 기록은 읽지 않는다.
 
 | 선택 | 뜻 | 기본값 |
 |---|---|---|
@@ -67,7 +67,7 @@ java -cp target\rewind-world.jar dev.rewind.sim.Trial 1 1000 1 sync
 ```
 
 ## 실험
-시간을 재므로 다른 작업 없이 혼자 돌린다. 4코어에서 약 28분, 메모리는 8GB 이상 남아 있어야 한다.
+시간을 재므로 다른 작업 없이 혼자 돌린다. 4코어에서 약 40분, 메모리는 8GB 이상 남아 있어야 한다.
 ```
 cd C:\포트폴리오\Rewind-World
 python scripts\experiments.py

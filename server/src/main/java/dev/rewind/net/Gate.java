@@ -1,5 +1,6 @@
 package dev.rewind.net;
 
+import dev.rewind.find.*;
 import dev.rewind.node.Config;
 import dev.rewind.node.Meta;
 import dev.rewind.region.Region;
@@ -15,7 +16,7 @@ import java.util.concurrent.*;
  * 세계의 상태는 하나도 갖지 않는다. 입구가 꺼져도 서버들의 디스크만 있으면 세계가 이어진다.
  */
 public final class Gate implements Web.Handler {
-    private static final int KILL = 5, VERIFY = 7, RESTART_MS = 7000;
+    private static final int KILL = 5, VERIFY = 7, FIND = 8, FOUND = 9, STOP = 10, RESTART_MS = 7000;
 
     /** 서버 하나가 마지막으로 알려 온 상태 */
     private record Brief(long at, int now, int settled, long settledVersion, long version, int horizon, int discard, int leader, long term, long commit, long executed, long events, int regions, int[][] assign, int[][] trusted) {}
@@ -45,8 +46,7 @@ public final class Gate implements Web.Handler {
     private volatile long lastStop;
     private long movedAt, seenTick = -1, seenVersion = -1;
     private final Rules rules;
-    private Reference checked;
-    private long checkedSeen = -1;
+    private final Desk desk;
 
     public static void main(String[] a) throws Exception {
         Map<String, String> o = new HashMap<>();
@@ -58,12 +58,13 @@ public final class Gate implements Web.Handler {
         int port = Integer.parseInt(o.getOrDefault("port", "8080"));
         basePort = Integer.parseInt(o.getOrDefault("base", "7100"));
         heap = Integer.parseInt(o.getOrDefault("heap", "500"));
-        dir = Path.of(o.getOrDefault("dir", ".run"));
+        dir = Path.of(o.getOrDefault("dir", ".run")).resolve("v2"); // 기록 형식이 바뀌면 번호를 올려 옛 기록과 섞이지 않게 한다
         Files.createDirectories(dir);
         Path c = dir.resolve("config");
         if (!Files.exists(c)) Files.write(c, Config.demo(Integer.parseInt(o.getOrDefault("servers", "5"))).save());
         cfg = Config.of(Files.readAllBytes(c));
         rules = new Rules(new Terrain(cfg.seed(), cfg.world()));
+        desk = new Desk(rules, this::moment);
         servers = new Server[cfg.servers()];
         for (int i = 0; i < servers.length; i++) {
             Server s = servers[i] = new Server();
@@ -184,6 +185,14 @@ public final class Gate implements Web.Handler {
                 else reply(c, rid, new Buf().i64(0).done());
             }
             case NodeMain.HISTORY -> reply(c, rid, history);
+            case FIND -> {
+                int want = b.u8(), pos = b.i32();
+                if (want > Wish.TREES || pos < 0 || pos >= cfg.world() * cfg.world()) return;
+                Desk.Job j = c.allow("find", 500) ? desk.ask(new Wish(want, pos)) : null;
+                reply(c, rid, j == null ? null : new Buf().num(j.id).done());
+            }
+            case FOUND -> reply(c, rid, progress(desk.job(b.num())));
+            case STOP -> { Desk.Job j = desk.job(b.num()); if (j != null) j.stop(); reply(c, rid, null); }
             case KILL -> {
                 int s = b.i32();
                 boolean ok = s >= 0 && s < servers.length && kill(s);
@@ -214,6 +223,9 @@ public final class Gate implements Web.Handler {
         if (before.keySet().stream().anyMatch(i -> i > version)) return; // 아직 다 따라잡지 못한 서버의 답
         lost = (int) before.entrySet().stream().filter(e -> (live.containsKey(e.getKey()) || old.containsKey(e.getKey())) != e.getValue()).count();
         history = h;
+        // 굳힌 만큼 미리 따라가 두면 오래 켜 둔 뒤에도 비교와 찾기가 늦어지지 않는다
+        Brief p = servers[current].brief;
+        if (p != null && live.values().stream().noneMatch(e -> e.tick() <= p.discard)) folded(old, p.discard);
     }
 
     private synchronized boolean kill(int s) {
@@ -259,13 +271,7 @@ public final class Gate implements Web.Handler {
             }
             if (!ok) continue;
             long t0 = System.nanoTime();
-            // 굳힌 과거는 더 바뀌지 않으므로 거기까지 돌린 것은 다음 확인에 이어서 쓴다
-            Set<Long> folded = old.keySet();
-            if (checked == null || checkedSeen != folded.hashCode() && old.values().stream().anyMatch(e -> e.tick() <= checked.tick && !checkedEdits.contains(e.index()))) { checked = new Reference(rules); checkedEdits.clear(); }
-            for (Meta.Edit e : old.values()) if (checkedEdits.add(e.index())) checked.add(Meta.eventsOf(e));
-            checkedSeen = folded.hashCode();
-            if (p.discard > checked.tick) checked.run(p.discard);
-            Reference ref = checked.copy();
+            Reference ref = folded(old, p.discard);
             for (Meta.Edit e : live.values()) ref.add(Meta.eventsOf(e));
             ref.run(tick);
             for (int i = 0; i < got.length; i++) if (got[i] != ref.tiles[i]) bad++;
@@ -273,7 +279,56 @@ public final class Gate implements Web.Handler {
         }
         return null;
     }
-    private final Set<Long> checkedEdits = new HashSet<>();
+
+    private final Object pastLock = new Object();
+    private Reference past;
+    private final Set<Long> pastEdits = new HashSet<>();
+    /** 굳힌 과거까지 따로 돌린 세계의 사본. 굳힌 과거는 더 바뀌지 않으므로 거기까지 돌린 것은 다음에 이어서 쓴다. */
+    private Reference folded(SortedMap<Long, Meta.Edit> old, int discard) {
+        synchronized (pastLock) {
+            if (past == null || old.values().stream().anyMatch(e -> e.tick() <= past.tick && !pastEdits.contains(e.index()))) { past = new Reference(rules); pastEdits.clear(); }
+            for (Meta.Edit e : old.values()) if (pastEdits.add(e.index())) past.add(Meta.eventsOf(e));
+            if (discard > past.tick) past.run(discard);
+            return past.copy();
+        }
+    }
+
+    /** 찾기를 시작할 때의 기록. 서버의 세계는 읽지 않는다. */
+    private Desk.Moment moment() {
+        for (int tries = 0; tries < 20; tries++) {
+            int s = pick(-1);
+            Brief p = s < 0 ? null : servers[s].brief;
+            byte[] h = p == null || p.settled < 0 || p.settledVersion != p.version ? null : call(new byte[]{NodeMain.HISTORY}, 3000);
+            if (h != null) {
+                Buf b = new Buf(h);
+                TreeMap<Long, Meta.Edit> live = new TreeMap<>(), old = new TreeMap<>();
+                if (b.num() == p.version) {
+                    Meta.loadEdits(b, live);
+                    Meta.loadEdits(b, old);
+                    return new Desk.Moment(p.settled, p.version, p.discard, p.horizon, live.values(), old.values(), folded(old, p.discard));
+                }
+            }
+            sleep(200);
+        }
+        return null;
+    }
+
+    /** 찾기의 진행: 상태, 시간, 본 후보 수, 원래 점수, 지금까지 찾은 답, 방금 본 후보의 칸 */
+    private byte[] progress(Desk.Job j) {
+        if (j == null) return null;
+        Buf b = new Buf().num(j.state.ordinal());
+        var s = j.search;
+        var m = j.at;
+        if (s == null || m == null) return b.done();
+        b.num(m.tick()).num(m.version()).num(Math.min(Desk.SEARCH_MS, (System.nanoTime() - s.began) / 1_000_000)).num(Desk.SEARCH_MS).num(s.count).num(s.before);
+        List<Finder.Found> l = s.answers(4);
+        b.num(l.size());
+        for (Finder.Found f : l) b.num(f.tick()).num(f.pos()).num(f.op()).i64(f.luck()).num(f.score()).num(f.changed());
+        int[] seen = s.seen();
+        b.num(seen.length);
+        for (int p : seen) b.num(p);
+        return b.done();
+    }
 
     // ---------- 상태 ----------
     private void beat() throws IOException {

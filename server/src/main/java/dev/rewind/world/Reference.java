@@ -31,6 +31,12 @@ public final class Reference implements Rules.View {
     private Reference(Reference o) {
         rules = o.rules; size = o.size; tiles = o.tiles.clone(); queue.addAll(o.queue); tick = o.tick;
     }
+    /** 저장된 그림에서 시작한다. tiles는 (칸, 값)의 목록 */
+    public Reference(Rules rules, int tick, List<long[]> tiles, List<Ev> events) {
+        this.rules = rules; size = rules.map.size; this.tick = tick; this.tiles = new long[size * size];
+        for (long[] t : tiles) this.tiles[(int) t[0]] = t[1];
+        queue.addAll(events);
+    }
     /** 지금 상태의 사본. 수정 시점부터 다시 돌리는 방식의 출발점으로 쓴다. */
     public Reference copy() { return new Reference(this); }
 

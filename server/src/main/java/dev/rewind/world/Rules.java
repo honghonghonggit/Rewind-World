@@ -59,8 +59,13 @@ public final class Rules {
 
     static final long ACTOR = 1L << 62;
     /** 새 행위자의 번호. 부모와 태어난 틱으로 정해지므로 다시 계산해도 같은 주민이 같은 번호를 받는다. */
-    private long child(Ev e, int salt) { return Hash.of(seed ^ e.id, e.t, salt) >>> 2 | ACTOR; }
-    private long rnd(Ev e, int salt) { return Hash.of(seed + salt, e.id, e.t); }
+    private long child(Ev e, int salt) { return Hash.of(seed ^ luck(e), e.t, salt) >>> 2 | ACTOR; }
+    private long rnd(Ev e, int salt) { return Hash.of(seed + salt, luck(e), e.t); }
+    /**
+     * 우연을 정하는 숫자. 수정의 번호는 기록에 들어간 순서라 미리 알 수 없다. 우연까지 번호로 정하면 "이렇게 고치면 이렇게 된다"고
+     * 미리 돌려 본 결과가 실제와 달라지므로, 수정은 우연을 정하는 숫자를 따로 들고 다닌다.
+     */
+    private static long luck(Ev e) { return e.type == Ev.COMMAND ? Hash.of(e.st >>> 3, e.id & 255, 5) : e.id; }
 
     public void run(Ev e, View v, Out o) {
         o.reset(e);
@@ -324,19 +329,20 @@ public final class Rules {
 
     // ---------- 방문자 ----------
     /** 방문자의 손길 하나. 번호가 다른 행위자보다 작아서 같은 틱에서는 늘 먼저 일어난다. */
-    public static Ev commandEvent(int t, long index, int part, int pos, int op) {
-        return new Ev(t, index << 8 | part, pos, Ev.COMMAND, op, 0, t, pos);
+    public static Ev commandEvent(int t, long index, int part, int pos, int op, long luck) {
+        return new Ev(t, index << 8 | part, pos, Ev.COMMAND, op | luck << 3, 0, t, pos);
     }
 
     private void command(Ev e, View v, Out o) {
         long c = v.at(0, 0);
         int k = kind(c);
-        switch ((int) e.st) {
+        int op = (int) e.st & 7;
+        switch (op) {
             case PLANT -> { if ((k == EMPTY || k == ASH) && map.grass(e.pos) && !map.reserved(e.pos)) sprout(e, o); }
             case STRIKE -> ignite(e, v, o);
             case PUT_ROCK, CLEAR -> {
-                if (k == CENTER || e.st == CLEAR && k == EMPTY || !map.walkable(e.pos % size, e.pos / size) || map.siteAt(e.pos) >= 0) return;
-                o.write(e.st == PUT_ROCK ? of(ROCK, e.t, 0) : EMPTY);
+                if (k == CENTER || op == CLEAR && k == EMPTY || !map.walkable(e.pos % size, e.pos / size) || map.siteAt(e.pos) >= 0) return;
+                o.write(op == PUT_ROCK ? of(ROCK, e.t, 0) : EMPTY);
                 if (k == HOUSE) news(e, site(c), o);
             }
             case GIFT -> { if (k == CENTER) o.write(center(centerBorn(c), MAX_WOOD, MAX_FOOD, houses(c), fields(c), pop(c))); }

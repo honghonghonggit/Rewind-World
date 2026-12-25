@@ -1,8 +1,8 @@
-import { CANCEL, EDIT, HISTORY, KILL, Net, Reader, Status, VERIFY, Writer } from './net';
+import { CANCEL, EDIT, FIND, FOUND, HISTORY, KILL, Net, Reader, Status, STOP, VERIFY, Writer } from './net';
 import { Player } from './player';
 import { COLORS, Frame, Scene } from './scene';
 import { S, Sprite } from './sprites';
-import { DEEDS, trace } from './story';
+import { DEEDS, Step, trace } from './story';
 import { ASH, CENTER, Change, Count, count, EMPTY, FIELD, HOUSE, loadInfo, loadSpan, people, ROCK, Tiles, TREE } from './world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -42,6 +42,7 @@ const BOLT = draw16(r => { r('#b3700b', 6, 1, 6, 1); r('#ffc928', 6, 2, 5, 3); r
 const LENS = draw16(r => { r('#2b2a33', 4, 1, 6, 2); r('#2b2a33', 4, 11, 6, 2); r('#2b2a33', 1, 4, 2, 6); r('#2b2a33', 11, 4, 2, 6); r('#2b2a33', 2, 2, 3, 3); r('#2b2a33', 9, 2, 3, 3); r('#2b2a33', 2, 9, 3, 3); r('#2b2a33', 9, 9, 3, 3); r('#bfe3ee', 4, 4, 6, 6); r('#fff', 5, 4, 2, 2); r('#2b2a33', 11, 11, 2, 2); r('#2b2a33', 12, 12, 3, 3); });
 const BROOM = draw16(r => { r('#8a6240', 9, 1, 2, 8); r('#d7a93c', 6, 8, 8, 2); r('#f0cd68', 5, 10, 10, 4); r('#b98a2f', 7, 10, 1, 4); r('#b98a2f', 10, 10, 1, 4); r('#b98a2f', 13, 10, 1, 4); });
 const GIFT = draw16(r => { r('#c43d1d', 2, 6, 12, 9); r('#e8663c', 2, 6, 12, 3); r('#ffd34d', 7, 6, 2, 9); r('#ffd34d', 4, 3, 3, 3); r('#ffd34d', 9, 3, 3, 3); });
+const STAR = draw16(r => { r('#b3700b', 7, 0, 2, 16); r('#b3700b', 0, 6, 16, 3); r('#b3700b', 3, 4, 10, 9); r('#ffc928', 7, 1, 2, 13); r('#ffc928', 1, 7, 14, 1); r('#ffc928', 4, 5, 8, 7); r('#ffd34d', 5, 6, 6, 4); r('#fff0a8', 6, 6, 2, 2); });
 
 // ---------- 도구 ----------
 const TOOLS = [
@@ -51,6 +52,7 @@ const TOOLS = [
   { name: '바위 놓기', icon: S.rock, op: 2, hint: '땅을 눌러 주세요' },
   { name: '치우기', icon: BROOM, op: 3, hint: '무언가 있는 칸을 눌러 주세요' },
   { name: '선물하기', icon: GIFT, op: 4, hint: '마을 회관을 눌러 주세요' },
+  { name: '소원 빌기', icon: STAR, op: -2, hint: '지금의 집, 마을 둘레의 빈 풀밭, 마을 회관 중 하나를 눌러 주세요' },
 ];
 let tool = 0, hover = -1, picked = -1;
 TOOLS.forEach((t, i) => {
@@ -64,6 +66,7 @@ function choose(i: number) {
   [...$('tools').children].forEach((c, k) => c.setAttribute('aria-pressed', String(k === i)));
   canvas.classList.toggle('aim', i > 0);
   if (i > 0) toast(TOOLS[i].hint);
+  if (TOOLS[i].op === -2 && !player.live && !fixing && !lapse && !finding) $('live').click(); // 소원은 지금의 세계에 빈다
 }
 choose(0);
 
@@ -85,8 +88,10 @@ function can(op: number, p: number) {
 // ---------- 과거 고치기 ----------
 interface Compare {
   from: number; to: number; base: Tiles; before: Change[]; after: Change[]; old: Tiles; now: Tiles;
-  oldCount: Count; newCount: Count; gone: number; born: number; ms: number; index: number; pos: number; op: number; diff: Set<number>; undone: boolean;
+  oldCount: Count; newCount: Count; gone: number; born: number; ms: number; index: number; pos: number; op: number; diff: Set<number>; undone: boolean; plan: Plan | null; /** 고치기 직전의 판 번호 */ was: number;
 }
+/** 찾기가 미리 돌려 본 수정 하나. to는 돌려 본 마지막 틱 */
+interface Plan { kind: number; wish: number; to: number; version: number; before: number; tick: number; pos: number; op: number; luck: readonly [number, number]; score: number; changed: number }
 let compare: Compare | null = null, showOld = false;
 /** 빨리 감는 동안 손으로 지도를 움직였으면 카메라가 따라가지 않는다. */
 let handled = false;
@@ -101,7 +106,8 @@ const same = (a: Tiles, b: Tiles, p: number) => a.lo[p] === b.lo[p] && a.hi[p] =
 async function story(from: number, to: number) {
   for (let k = 0; k < 40; k++) {
     const [a, b] = await Promise.all([loadSpan(net, info, from, to, true, false), loadSpan(net, info, Math.max(0, to - 1), to, false, true)]);
-    if (a && b) return { base: a.base!, changes: a.span.changes, folk: people(b.span.trips), trips: b.span.trips };
+    // 받는 사이에 서버가 죽어 확정이 물러났으면 덜 끝난 세계일 수 있으니 다시 받는다
+    if (a && b && st && st.settled >= to && st.settledVersion >= a.span.version) return { base: a.base!, changes: a.span.changes, folk: people(b.span.trips), trips: b.span.trips };
     await sleep(250);
   }
   return null;
@@ -109,21 +115,21 @@ async function story(from: number, to: number) {
 function ran(base: Tiles, list: Change[]) { const t = base.clone(); for (const c of list) t.set(c); return t; }
 
 /** 기록을 보내고, 그 앞뒤의 세계를 받아 비교한다. */
-async function change(op: number, pos: number, at: number, cancel = -1) {
+async function change(op: number, pos: number, at: number, cancel = -1, plan: Plan | null = null) {
   if (fixing || !st) return;
   const top = st.settled;
   if (at <= st.horizon + 1) { toast('여기는 이미 굳은 과거라 고칠 수 없습니다. 조금 더 뒤의 시간을 골라 주세요.', 4000); return; }
   fixing = true;
   // 방금 일이라도 비교할 구간이 있어야 하므로 고친 뒤로 조금 더 기다린다
-  const from = at - 1, to = Math.max(top, at + 12);
+  const from = at - 1, to = plan ? plan.to : Math.max(top, at + 12);
   panelWait(cancel >= 0 ? '되돌리는 중' : '과거를 고치는 중', `${clock(at)}부터 지금까지 영향받은 일만 다시 계산합니다.`);
   try {
     while (settled() < to) await sleep(80);
     const a = await story(from, to);
     if (!a) { toast('서버가 회복하는 중이라 앞뒤를 비교하지 못했습니다. 잠시 뒤 다시 해 주세요.', 4000); throw 0; }
-    const [lo, hi] = newReq(), t0 = performance.now();
+    const [lo, hi] = newReq(), t0 = performance.now(), was = st.version;
     const r = cancel >= 0 ? await net.call(CANCEL, new Writer().i64(lo, hi).num(cancel), 15000)
-      : await net.call(EDIT, new Writer().i64(lo, hi).num(at).num(2).num(pos).num(op), 15000);
+      : await net.call(EDIT, new Writer().i64(lo, hi).num(at).num(2).num(pos).num(op).i64(...(plan?.luck ?? [lo, hi] as const)), 15000);
     if (r) r.i64();
     if (!r || r.hi >= 0x80000000 || r.lo === 0) { toast(r && r.hi >= 0x80000000 ? '그 시간은 이미 굳어서 고칠 수 없습니다.' : '서버가 답하지 않았습니다. 다시 눌러 주세요.', 4000); throw 0; }
     const index = r.lo;
@@ -136,7 +142,7 @@ async function change(op: number, pos: number, at: number, cancel = -1) {
     let gone = 0, born = 0;
     for (const v of a.folk) if (!b.folk.has(v)) gone++;
     for (const v of b.folk) if (!a.folk.has(v)) born++;
-    compare = { from, to, base: a.base, before: a.changes, after: b.changes, old, now, oldCount: count(old, a.trips), newCount: count(now, b.trips), gone, born, ms, index: cancel >= 0 ? -1 : index, pos, op, diff, undone: cancel >= 0 };
+    compare = { from, to, base: a.base, before: a.changes, after: b.changes, old, now, oldCount: count(old, a.trips), newCount: count(now, b.trips), gone, born, ms, index: cancel >= 0 ? -1 : index, pos, op, diff, undone: cancel >= 0, plan, was };
     seen = Math.max(seen, index);
     startLapse();
   } catch (e) { if (e !== 0) console.error(e); $('panel').hidden = true; compare = null; back(); } finally { fixing = false; }
@@ -166,7 +172,7 @@ function runLapse(nowMs: number) {
   const bar = $('panel').querySelector<HTMLElement>('.load i');
   if (bar) bar.style.width = k * 100 + '%';
   if (nowMs - followAt > 350 && !handled) { followAt = nowMs; scene.fit(l.diff, c.pos); }
-  if (k >= 1) { lapse = null; showCompare(false); panelResult(); }
+  if (k >= 1) { lapse = null; showCompare(false); if (c.plan) { picked = c.plan.wish; if (!handled) scene.go(picked, 24); } panelResult(); }
 }
 function showCompare(old: boolean) {
   const c = compare!;
@@ -183,23 +189,25 @@ function panel(html: string, close?: () => void) {
   p.hidden = false;
   const x = p.querySelector<HTMLButtonElement>('.x');
   if (x) x.onclick = close!;
+  for (const b of p.querySelectorAll<HTMLButtonElement>('[data-w]')) b.onclick = () => find(Number(b.dataset.w), picked);
 }
 function panelWait(title: string, text: string) { panel(`<h3>${title}</h3><p>${text}</p><div class="load"><i></i></div>`); }
-function closePanel() { $('panel').hidden = true; picked = -1; if (compare) back(); }
+function closePanel() { stopFinding(); $('panel').hidden = true; picked = -1; if (compare) back(); }
 function panelResult() {
   const c = compare!, a = c.oldCount, b = c.newCount;
   const row = (n: string, x: number, y: number) => `<span>${n}</span><span>${N(x)} → ${N(y)}</span><b class="${y > x ? 'up' : y < x ? 'down' : ''}">${y === x ? '그대로' : (y > x ? '+' : '−') + N(Math.abs(y - x))}</b>`;
   const what = c.undone ? '수정을 되돌림' : DEEDS[c.op].replace(/함$/, '한 일').replace(/음$/, '은 일').replace(/침$/, '친 일').replace(/움$/, '운 일');
   panel(`<h3>${c.undone ? '되돌린 뒤 달라진 지금' : `${ago(c.to - c.from)}에 ${what.replace(' 일', '')} 결과`}</h3>
-    <div class="big">${N(c.diff.size)}<small>칸이 달라졌습니다</small></div>
+    ${c.plan ? promise(c, c.plan) : ''}<div class="big">${N(c.diff.size)}<small>칸이 달라졌습니다</small></div>
     <div class="delta">${row('주민', a.people, b.people)}${row('집', a.houses, b.houses)}${row('나무', a.trees, b.trees)}${row('밭', a.fields, b.fields)}${row('마을', a.villages, b.villages)}</div>
     <p>${c.gone || c.born ? `역사에서 사라진 주민 ${N(c.gone)}명, 새로 생겨난 주민 ${N(c.born)}명.` : '주민은 모두 그대로입니다.'} 고치고 화면에 반영되기까지 ${(c.ms / 1000).toFixed(2)}초 걸렸습니다.</p>
     <div class="pair" style="margin-top:12px"><button data-a="old" aria-pressed="false">고치기 전</button><button data-a="new" aria-pressed="true">고친 뒤</button></div>
-    <div class="pair"><button data-a="again">다시 보기</button>${c.undone ? '' : '<button data-a="undo">없던 일로</button>'}</div>`, closePanel);
+    <div class="pair ${c.plan && (c.plan.kind === 1 || c.plan.kind === 2) ? 'three' : ''}"><button data-a="again">다시 보기</button>${c.undone ? '' : '<button data-a="undo">없던 일로</button>'}${c.plan && (c.plan.kind === 1 || c.plan.kind === 2) ? '<button data-a="why">이어진 과정</button>' : ''}</div>`, closePanel);
   for (const b of $('panel').querySelectorAll<HTMLButtonElement>('[data-a]')) b.onclick = () => {
     const a = b.dataset.a;
     if (a === 'old' || a === 'new') { showCompare(a === 'old'); $('panel').querySelectorAll('[aria-pressed]').forEach(q => q.setAttribute('aria-pressed', String(q === b))); }
     if (a === 'again') startLapse();
+    if (a === 'why') why(c);
     if (a === 'undo') change(c.op, c.pos, c.from + 1, c.index);
   };
 }
@@ -210,15 +218,106 @@ async function inspect(pos: number) {
   const age = now - t.born(pos);
   const title = k === CENTER ? (t.pop(pos) ? '마을 회관' : '비어 버린 마을') : k === TREE ? (age < 480 ? '어린 나무' : '나무') : k === HOUSE ? '집' : k === FIELD ? '밭' : k === ASH ? '탄 자리' : k === ROCK ? '바위' : k === EMPTY ? ['물', '모래밭', '풀밭', '산'][g] : '불';
   const about = k === CENTER ? `주민 ${t.pop(pos)}명, 집 ${t.houses(pos)}채, 밭 ${t.fields(pos)}곳. 창고에 나무 ${t.wood(pos)}, 먹을 것 ${t.food(pos)}.` : k === EMPTY ? '아무것도 없습니다.' : `${clock(t.born(pos))}에 생겼습니다.`;
-  const head = `<h3>${title}</h3><p>${about}</p>`;
+  const head = `<h3>${title}</h3><p>${about}</p>${player.live && (k === HOUSE || k === CENTER && t.pop(pos)) ? `<div class="asks">${wishesAt(pos).map(w => `<button data-w="${w}">${WISHES[w]}?</button>`).join('')}</div>` : ''}`;
   panel(head + '<p>왜 이렇게 됐는지 거슬러 올라가는 중…</p>', closePanel);
   const s = await trace(net, info, pos, now);
-  if (picked !== pos) return;
+  if (picked !== pos || finding) return;
   if (!s) { panel(head, closePanel); return; }
-  if (!s.length) { panel(head + '<p>누구의 수정에도 영향받지 않은 칸입니다.</p>', closePanel); return; }
-  const cut = s.length > 9, list = cut ? [...s.slice(0, 5), null, ...s.slice(-3)] : s;
-  panel(head + `<p>과거의 수정이 여기까지 이어진 과정입니다.</p><ol class="chain">${list.map(v => v ? `<li><button data-p="${v.pos}">${v.text}</button><small>${clock(v.t)}</small></li>` : `<li><small>이런 일이 ${N(s.length - 8)}번 더 이어짐</small></li>`).join('')}</ol>`, closePanel);
+  if (!s.length) { panel(head + '<p>과거의 수정에서 여기까지 이어진 과정은 보이지 않습니다.</p>', closePanel); return; }
+  panel(head + chain(s), closePanel);
   for (const b of $('panel').querySelectorAll<HTMLButtonElement>('[data-p]')) b.onclick = () => { picked = pos = Number(b.dataset.p); scene.go(pos); };
+}
+function chain(s: Step[]) {
+  const cut = s.length > 9, list = cut ? [...s.slice(0, 5), null, ...s.slice(-3)] : s;
+  return `<p>과거의 수정이 여기까지 이어진 과정입니다.</p><ol class="chain">${list.map(v => v ? `<li><button data-p="${v.pos}">${v.text}</button><small>${clock(v.t)}</small></li>` : `<li><small>이런 일이 ${N(s.length - 8)}번 더 이어짐</small></li>`).join('')}</ol>`;
+}
+
+// ---------- 바라는 지금에서 거꾸로 찾기 ----------
+const WISHES = ['이 집이 없었다면', '여기에 집이 있었다면', '이 마을에 주민이 더 많았다면', '이 마을 둘레에 나무가 더 많았다면'];
+const DO = ['나무 심기', '번개 치기', '바위 놓기', '칸 치우기', '선물하기'];
+const far = (a: number, b: number) => Math.max(Math.abs(a % info.size - b % info.size), Math.abs((a / info.size | 0) - (b / info.size | 0)));
+let finding: { id: number } | null = null, plans: Plan[] = [];
+function stopFinding() { if (finding?.id) net.call(STOP, new Writer().num(finding.id)); finding = null; plans = []; }
+
+/** 이 칸에 빌 수 있는 소원 */
+function wishesAt(p: number) {
+  const k = player.tiles.kind(p);
+  if (k === HOUSE) return [0];
+  if (k === CENTER) return [2, 3];
+  return info.ground[p] === 2 && !hall.has(p) && info.sites.some(s => player.tiles.pop(s) > 0 && player.tiles.kind(s) === CENTER && far(s, p) <= 8) ? [1] : [];
+}
+function wishAt(p: number) {
+  p = snap(p);
+  const w = wishesAt(p);
+  if (!w.length) { toast(TOOLS[tool].hint, 4000); return; }
+  if (w.length === 1) { find(w[0], p); return; }
+  picked = p;
+  panel(`<h3>무엇을 바라나요?</h3><p>고르면 과거를 하나하나 고쳐 보며 그렇게 되는 역사를 찾습니다.</p><div class="asks">${w.map(k => `<button data-w="${k}">${WISHES[k]}</button>`).join('')}</div>`, closePanel);
+}
+
+async function find(kind: number, wish: number) {
+  if (finding || fixing || lapse) return;
+  const me = finding = { id: 0 };
+  plans = [];
+  picked = wish;
+  scene.go(wish, 16);
+  const show = (note: string, k: number, done: boolean) => {
+    panel(`<h3>${WISHES[kind]}</h3>${note}${done ? '' : `<div class="load"><i style="width:${k * 100}%"></i></div>`}
+      ${plans.length ? `<ol class="finds">${plans.map((p, i) => `<li><button data-see="${i}"><b>${ago(p.to - p.tick)}에 ${DO[p.op]}</b><small>${kind > 1 ? `${kind === 2 ? '주민' : '나무'} ${N(p.before)} → ${N(p.score)}, ` : ''}${far(p.pos, wish)}칸 떨어진 곳. 모두 ${N(p.changed)}칸이 달라짐</small></button><button class="do" data-do="${i}">고치기</button></li>`).join('')}</ol>` : ''}
+      ${done && !plans.length ? '<div class="pair one" style="margin-top:12px"><button data-more>더 찾아보기</button></div>' : ''}`, closePanel);
+    const all = $('panel');
+    for (const b of all.querySelectorAll<HTMLButtonElement>('[data-see]')) b.onclick = () => scene.go(plans[Number(b.dataset.see)].pos);
+    for (const b of all.querySelectorAll<HTMLButtonElement>('[data-do]')) b.onclick = () => { const p = plans[Number(b.dataset.do)]; stopFinding(); choose(0); change(p.op, p.pos, p.tick, -1, p); };
+    all.querySelectorAll<HTMLButtonElement>('[data-more]').forEach(b => b.onclick = () => { finding = null; find(kind, wish); });
+  };
+  show('<p>과거를 돌려 볼 세계를 하나 더 세우는 중입니다.</p>', 0, false);
+  const r = await net.call(FIND, new Writer().u8(kind).num(wish));
+  if (finding !== me) return;
+  if (!r) { finding = null; panel(`<h3>${WISHES[kind]}</h3><p>다른 방문자들이 찾는 중입니다. 잠시 뒤 다시 해 주세요.</p>`, closePanel); return; }
+  me.id = r.num();
+  let shown = '', misses = 0;
+  while (finding === me) {
+    const q = await net.call(FOUND, new Writer().num(me.id), 3000);
+    if (finding !== me) return;
+    const state = q ? q.num() : -1;
+    if (state === 3 || state < 0 && ++misses > 5) { finding = null; panel(`<h3>${WISHES[kind]}</h3><p>${state === 3 ? '그사이 이 자리의 모습이 바뀌었거나 서버가 회복하는 중이라 찾지 못했습니다.' : '서버가 답하지 않았습니다.'} 다시 해 주세요.</p>`, closePanel); return; }
+    if (q && state > 0) {
+      const to = q.num(), version = q.num(), ms = q.num(), all = q.num(), count = q.num(), before = q.num(), list: Plan[] = [];
+      for (let n = q.num(); n-- > 0;) { const tick = q.num(), pos = q.num(), op = q.num(); q.i64(); const luck = [q.lo, q.hi] as const, score = q.num(), changed = q.num(); list.push({ kind, wish, to, version, before, tick, pos, op, luck, score, changed }); }
+      for (let n = q.num(); n-- > 0;) glow.set(q.num(), 1);
+      plans = list;
+      const done = state === 2, key = JSON.stringify([list.map(p => [p.tick, p.pos, p.changed]), done]);
+      const note = done ? (list.length ? `<p>과거를 <strong>${N(count)}번</strong> 고쳐 보고 찾았습니다. 누르면 그 자리를 보여 줍니다.</p>` : `<p>과거를 ${N(count)}번 고쳐 봤지만 그렇게 되는 역사를 찾지 못했습니다.</p>`)
+        : `<div class="tries"><b>${N(count)}</b>번째 과거를 돌려 보는 중</div>`;
+      if (key !== shown) { shown = key; show(note, ms / all, done); } // 단추를 누르는 사이에 판을 갈아 끼우지 않도록 답이 바뀔 때만 다시 그린다
+      else if (!done) { $('panel').querySelector('.tries b')!.textContent = N(count); $('panel').querySelector<HTMLElement>('.load i')!.style.width = ms / all * 100 + '%'; }
+      if (done) { me.id = 0; return; }
+    }
+    await sleep(180);
+  }
+}
+/** 바라던 대로 됐는지, 미리 돌려 본 것과 실제가 같은지 */
+function promise(c: Compare, p: Plan) {
+  const same = c.diff.size === p.changed, clean = c.was === p.version;
+  const got = score(c.now, p) > score(c.old, p);
+  return `<div class="kept ${got ? '' : 'no'}"><b>${got ? '바라던 지금이 됐습니다' : '바라던 대로 되지 않았습니다'}</b>${same ? `찾을 때 미리 돌려 본 세계와 달라진 칸 수까지 같습니다.` : clean ? `미리 돌려 본 것은 ${N(p.changed)}칸이었습니다.` : `찾은 뒤에 다른 수정이 먼저 들어와 미리 돌려 본 것(${N(p.changed)}칸)과 다릅니다.`}</div>`;
+}
+function score(t: Tiles, p: Plan) {
+  if (p.kind === 0) return t.kind(p.wish) === HOUSE ? 0 : 1;
+  if (p.kind === 2) return t.kind(p.wish) === CENTER ? t.pop(p.wish) : 0;
+  const d = p.kind === 1 ? 1 : 14, want = p.kind === 1 ? HOUSE : TREE, x = p.wish % info.size, y = p.wish / info.size | 0;
+  let n = 0;
+  for (let j = Math.max(0, y - d); j <= Math.min(info.size - 1, y + d); j++) for (let i = Math.max(0, x - d); i <= Math.min(info.size - 1, x + d); i++) if (t.kind(j * info.size + i) === want) n++;
+  return p.kind === 1 ? Math.min(1, n) : n;
+}
+async function why(c: Compare) {
+  const p = c.plan!, w = info.size, spots = p.kind === 1 ? [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => p.wish + y * w + x)) : [p.wish];
+  const at = spots.find(q => c.now.kind(q) === (p.kind === 1 ? HOUSE : CENTER));
+  const s = at === undefined ? null : await trace(net, info, at, c.to);
+  if (compare !== c) return;
+  if (!s?.length) { toast('이어진 과정을 찾지 못했습니다.'); return; }
+  panel(`<h3>${ago(c.to - c.from)}의 한 번이 지금까지</h3>` + chain(s), () => { picked = p.wish; panelResult(); });
+  for (const b of $('panel').querySelectorAll<HTMLButtonElement>('[data-p]')) b.onclick = () => { picked = Number(b.dataset.p); scene.go(picked); };
 }
 
 // ---------- 지도 조작 ----------
@@ -253,10 +352,12 @@ $('zin').onclick = () => scene.zoom(1); $('zout').onclick = () => scene.zoom(-1)
 $('minimap').onpointerdown = $('minimap').onpointermove = e => { if (!e.buttons) return; const r = $('minimap').getBoundingClientRect(), q = (v: number) => Math.max(0, Math.min(info.size - 1, Math.floor(v * info.size))); scene.go(q((e.clientY - r.top) / r.height) * info.size + q((e.clientX - r.left) / r.width)); };
 
 function click(p: number) {
-  if (p < 0 || fixing || lapse) return;
+  if (p < 0 || fixing || lapse || finding && plans.length === 0 && finding.id) return;
   const op = TOOLS[tool].op;
-  if (op < 0) { if (!compare) inspect(p); return; }
+  if (op === -2) { if (compare) toast('결과 창을 닫으면 또 빌 수 있습니다.'); else if (!finding || !finding.id) { stopFinding(); if (player.live) wishAt(p); else $('live').click(); } return; }
+  if (op < 0) { if (!compare && !finding) inspect(p); return; }
   if (compare) { toast('결과 창을 닫으면 또 고칠 수 있습니다.'); return; }
+  if (finding) closePanel();
   if (op === 4 || op === 1) p = op === 4 ? snap(p) : p;
   if (!can(op, p)) { toast(TOOLS[tool].hint); return; }
   // 보고 있는 화면은 틱이 끝난 모습이므로 그다음 틱에 고친다
@@ -283,7 +384,7 @@ const end = () => edge = fixing || lapse || compare ? Math.max(edge, settled()) 
 function leaveCompare() { if (compare && !lapse) { if (camera) scene.glide(camera); camera = null; compare = null; $('panel').hidden = true; } }
 $('play').onclick = () => { if (lapse || fixing) return; if (compare) { closePanel(); return; } player.playing = !player.playing; if (!player.playing) player.live = false; };
 $('speed').onclick = () => { if (player.live) { toast('지금보다 빨리 갈 수는 없습니다. 과거로 가면 빨리 감을 수 있습니다.'); return; } player.speed = SPEEDS[(SPEEDS.indexOf(player.speed) + 1) % 3]; };
-$('live').onclick = () => { if (lapse || fixing || player.live) return; $('panel').hidden = true; picked = -1; back(); };
+$('live').onclick = () => { if (lapse || fixing || player.live) return; stopFinding(); $('panel').hidden = true; picked = -1; back(); };
 const bar = $('bar');
 function drag(e: PointerEvent) {
   const r = $('track').getBoundingClientRect(), k = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = first() + (end() - first()) * k;
@@ -292,13 +393,13 @@ function drag(e: PointerEvent) {
   player.head = t;
   player.seek(t);
 }
-bar.onpointerdown = e => { if (lapse || fixing || (e.target as HTMLElement).closest('button')) return; leaveCompare(); picked = -1; $('panel').hidden = true; bar.setPointerCapture(e.pointerId); drag(e); };
+bar.onpointerdown = e => { if (lapse || fixing || finding?.id || (e.target as HTMLElement).closest('button')) return; leaveCompare(); picked = -1; $('panel').hidden = true; bar.setPointerCapture(e.pointerId); drag(e); };
 bar.onpointermove = e => { if (bar.hasPointerCapture(e.pointerId)) drag(e); };
 bar.onpointerup = () => { if (!player.live && tool === 0) toast('여기서 도구를 골라 과거를 고쳐 보세요.'); };
 addEventListener('keydown', e => {
   if (e.key === ' ') { e.preventDefault(); $('play').click(); }
   else if (e.key === 'Escape') closePanel();
-  else if (e.key >= '1' && e.key <= '6') choose(Number(e.key) - 1);
+  else if (e.key >= '1' && e.key <= '7') choose(Number(e.key) - 1);
 });
 
 // ---------- 고친 자리 ----------
@@ -311,7 +412,7 @@ async function loadPins() {
   histBusy = false;
   if (!r) return;
   const v = r.num(), list: Pin[] = [];
-  for (let n = r.num(); n-- > 0;) { const index = r.num(); r.i64(); const tick = r.num(), m = r.num(), s: number[] = []; for (let i = 0; i < m; i++) s.push(r.num()); list.push({ index, tick, pos: s[0], op: s[1] }); }
+  for (let n = r.num(); n-- > 0;) { const index = r.num(); r.i64(); r.i64(); const tick = r.num(), m = r.num(), s: number[] = []; for (let i = 0; i < m; i++) s.push(r.num()); list.push({ index, tick, pos: s[0], op: s[1] }); }
   histVersion = v; pins = list; pinAt = 0;
 }
 const OPICON = [S.trees[0], BOLT, S.rock, BROOM, GIFT];
@@ -332,7 +433,8 @@ function layoutPins() {
   $('ticks').innerHTML = t.join('') + '<span style="left:100%">지금</span>';
 }
 function showPin(p: Pin) {
-  if (lapse || fixing) return;
+  if (lapse || fixing || finding?.id) return;
+  stopFinding();
   leaveCompare();
   scene.go(p.pos); picked = p.pos;
   player.live = false; player.playing = false; player.seek(p.tick + 1);
@@ -420,8 +522,8 @@ function loop(ms: number) {
     tiles: player.tiles, trips: player.trips, head: Math.max(0, player.head), dayNight: !compare, glow,
     diff: lapse ? lapse.diff : compare ? compare.diff : null,
     owners: owners && st?.assign?.length ? st.assign : null, up: st?.servers.map(v => v.up) ?? [],
-    ghost: h >= 0 && op >= 0 && !fixing && !compare ? { pos: h, ok: can(op, h), sprite: op === 4 || op === 3 ? null : TOOLS[tool].icon } : null,
-    picked, pins: compare ? [{ pos: compare.pos, tick: compare.from }] : [],
+    ghost: h >= 0 && op >= 0 && !finding && !fixing && !compare ? { pos: h, ok: can(op, h), sprite: op === 4 || op === 3 ? null : TOOLS[tool].icon } : null,
+    picked, pins: compare ? [{ pos: compare.pos, tick: compare.from }] : plans,
   };
   scene.draw(f, dt);
   if (ms - miniAt > 400) { miniAt = ms; scene.minimap($<HTMLCanvasElement>('minimap'), f); }

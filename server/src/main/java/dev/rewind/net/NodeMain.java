@@ -111,7 +111,8 @@ public final class NodeMain {
                 int tick = b.i32();
                 int[] spots = new int[b.i32()];
                 for (int i = 0; i < spots.length; i++) spots[i] = b.i32();
-                n.edit(req, tick, spots, i -> out.send(new Buf().num(rid).bytes(new Buf().i64(i)).done()));
+                long luck = b.r < b.n ? b.i64() : req;
+                n.edit(req, luck, tick, spots, i -> out.send(new Buf().num(rid).bytes(new Buf().i64(i)).done()));
             }
             case CANCEL -> n.cancel(b.i64(), b.num(), i -> out.send(new Buf().num(rid).bytes(new Buf().i64(i)).done()));
             case HISTORY -> out.send(new Buf().num(rid).bytes(n.meta.allEdits()).done());

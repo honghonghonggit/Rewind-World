@@ -1,10 +1,10 @@
 """비교 실험을 모두 다시 돌려 results/에 저장한다. 시간을 재므로 다른 작업 없이 혼자 돌릴 것.
-사용: python scripts/experiments.py [redo] [trials] [storm]   (빼면 모두)"""
+사용: python scripts/experiments.py [redo] [seek] [trials] [storm]   (빼면 모두)"""
 import os, pathlib, subprocess, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 jar, out = root / "server/target/rewind-world.jar", root / "results"
-what = sys.argv[1:] or ["redo", "trials", "storm"]
+what = sys.argv[1:] or ["redo", "seek", "trials", "storm"]
 
 
 def java(*a, main):
@@ -17,6 +17,11 @@ def java(*a, main):
 if "redo" in what:
     java("-Xmx3g", 256, 3, 6, out / "redo-256.csv", main="lab.Redo")
     java("-Xmx8g", 512, 2, 4, out / "redo-512.csv", main="lab.Redo")
+if "seek" in what:
+    f = out / "seek.csv"
+    f.unlink(missing_ok=True)
+    for seed in (1, 2, 3):
+        java("-Xmx3g", 256, seed, 5, 3, f, main="lab.Seek")
 if "trials" in what:
     f = out / "trials.csv"
     f.unlink(missing_ok=True)

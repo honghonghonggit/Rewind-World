@@ -33,8 +33,8 @@ public final class Mesh {
                     c.cause = e.cause;
                     inbox[to].add(add ? () -> regions[to].arrive(c, via) : () -> regions[to].withdraw(c, via));
                 }
-                public void tile(int to, int pos, int t, long id, long val, boolean present) {
-                    inbox[to].add(() -> regions[to].neighborTile(pos, t, id, val, present));
+                public void tile(int to, int pos, int t, long id, long val, boolean present, Ev.Cause why) {
+                    inbox[to].add(() -> regions[to].neighborTile(pos, t, id, val, present, why));
                 }
             });
             regions[i].restore(images == null ? Region.genesis(rules, i, regionSize) : images[i]);

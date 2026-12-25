@@ -33,6 +33,9 @@ def table(head, body):
 # ---------- 읽기 ----------
 redo = rows("redo-256.csv") + rows("redo-512.csv")
 trials, storm = rows("trials.csv"), rows("storm.csv")
+seek = rows("seek.csv")
+WISH = ["이 집이 없었다면", "여기에 집이 있었다면", "주민이 더 많았다면", "둘레에 나무가 더 많았다면"]
+WAY = OrderedDict(plain="아무 데나 골라 전부 다시 돌림", follow="아무 데나 골라 달라진 것만", back="거슬러 올라가 골라 달라진 것만", ours="이 방식")
 AGES = sorted({float(r["age_days"]) for r in redo if r["age_days"]})
 
 
@@ -47,6 +50,31 @@ def redo_table(world):
         share = [100 * o / s for o, s in zip(cell(world, a, "ours", "events"), cell(world, a, "snapshot", "events"))]
         body.append([f"{a:g}일 전", ms(st.median(ours)), ms(max(ours)), ms(st.median(plain)), ms(st.median(snap)), ms(st.median(cell(world, a, "scratch", "ms"))), f"{st.median(share):.2f}%", f"{max(share):.1f}%"])
     return table(["고친 때", "이 방식(중앙값)", "이 방식(최악)", "저장본부터, 이력 안 남김", "저장본부터", "처음부터", "다시 실행한 사건 비율(중앙값)", "비율(최악)"], body)
+
+
+def tries(method, wish=None):
+    return [r for r in seek if r["method"] == method and (wish is None or int(r["wish"]) == wish)]
+
+
+def hit(q):
+    return sum(r["best"] != "" for r in q)
+
+
+def seek_table():
+    body = []
+    for m, name in WAY.items():
+        q = tries(m)
+        body.append([name] + [f"{hit(tries(m, w))} / {len(tries(m, w))}" for w in range(4)] + [f"**{hit(q)} / {len(q)}**", n(st.median(int(r["tried"]) for r in q))])
+    return table(["방식", *WISH, "모두", "3초에 본 후보(중앙값)"], body)
+
+
+def gain_table():
+    body = []
+    for m, name in WAY.items():
+        g = [st.mean(int(r["best"] or r["before"]) - int(r["before"]) for r in tries(m, w)) for w in (2, 3)]
+        c = [int(r["changed"]) for r in tries(m) if r["changed"]]
+        body.append([name, f"+{g[0]:.1f}명", f"+{g[1]:.1f}그루", f"{n(st.median(c))}칸" if c else "-"])
+    return table(["방식", "늘어난 주민(평균, 못 찾으면 0)", "늘어난 나무(평균, 못 찾으면 0)", "답이 바꾼 칸(중앙값)"], body)
 
 
 def chart():
@@ -123,7 +151,23 @@ doc = f"""# 실험 결과
 - 오래된 수정일수록 영향이 넓게 퍼져 이득이 준다. 최악의 수정에서는 이력을 남기지 않는 단순한 프로그램보다 느릴 때도 있다. 사건 하나를 다시 실행하는 값이 더 비싸기 때문이다.
 - 이력을 남기지 않는 방식은 빠르지만, 한 번 돌리고 나면 과거로 돌아가 보거나 이유를 거슬러 올라갈 수 없다.
 
-## 2. 가상 시계 시험: 서버를 계속 죽여도 맞나
+## 2. 바라는 지금에서 거꾸로 찾기
+26일이 지난 256×256칸 세계 3개에서, 최근 20일 안의 과거를 한 번 고쳐 바라는 지금을 만드는 답을 찾는다. 소원마다 자리 {len(tries("ours", 0))}곳을 무작위로 골랐고, 네 방식에 같은 소원, 3초, 스레드 하나를 줬다. 화면에서는 코어의 절반으로 8초 동안 찾는다. 바라는 곳에서 5칸 안쪽과 하루가 안 지난 과거는 고치지 못한다. 가장 좋은 답은 모두 정답 프로그램으로 따로 돌려, 점수와 달라진 칸 수가 같은지 확인했다.
+
+답을 찾은 횟수
+
+{seek_table()}
+
+답의 질
+
+{gain_table()}
+
+읽는 법
+- 못 찾았다고 해서 그런 과거가 없다는 뜻은 아니다. 3초 안에 본 후보 중에 없었다는 뜻이다.
+- 이미 살 만큼 사는 마을은 주민이 거의 늘지 않는다. 마을마다 집 수에 한도가 있기 때문이다.
+- 답이 바꾼 칸이 많으면 바라던 것 말고도 많은 것이 달라진다. 이 방식은 덜 바꾸는 답을 앞에 놓는다.
+
+## 3. 가상 시계 시험: 서버를 계속 죽여도 맞나
 서버 5대의 코드 전체를 가상 시계와 가상 네트워크에서 돌린다. 한 판은 가상 시간 12초 동안 과거를 계속 고치면서 서버를 죽이고, 멈추고, 연결을 끊고, 소식을 잃게 한다. 끝나면 정답과 비교하고, 구역마다 두 벌이 모두 확인받은 상태로 돌아왔는지도 본다.
 
 {table(["항목", "값"], [["판 수", n(S("trials"))], ["강제 종료", n(S("kills")) + "번"], ["그중 과거를 다시 계산하는 중을 노린 종료", n(S("kills_during_redo")) + "번"], ["일시 정지, 연결 단절", f'{n(S("pauses"))}번, {n(S("cuts"))}번'], ["다섯 대 모두 종료", n(S("blackouts")) + "번"], ["기록됐다고 답한 수정과 취소", n(S("acked")) + "개"], ["도는 도중에 정답과 비교한 횟수", n(S("mid_checks")) + "번"], ["**실패한 판(세계가 다르거나, 답한 수정이 사라지거나, 제 모양으로 돌아오지 못함)**", f'**{n(S("failed"))}**']])}
@@ -140,7 +184,7 @@ doc = f"""# 실험 결과
 
 실패 비율이 낮은 것은 여러 장애가 짧은 순간에 겹쳐야 드러나는 문제다. 그런 문제는 이 시험이 한 번에 잡아 준다고 기대할 수 없고, 실패 0판도 남은 문제가 없다는 증명은 아니다.
 
-## 3. 실제 서버를 {seconds // 60}분 동안 계속 죽이기
+## 4. 실제 서버를 {seconds // 60}분 동안 계속 죽이기
 진짜 프로세스 5개를 띄우고, 화면과 같은 통로로 0.3~1초마다 과거를 고치면서 살아 있는 서버를 강제 종료했다. 앞의 4분은 5~8초마다, 뒤의 2분은 과반이 자주 무너지도록 2.5~4.5초마다 죽였다. 여섯 번에 한 번은 두 대를 잇달아 죽였다. 죽은 서버는 7초 뒤 다시 켜진다.
 
 {table(["항목", "값"], [["강제 종료한 서버", f"{n(kills)}대"], ["기록됐다고 답한 수정", f"{n(acked)}개"], ["**그중 사라진 수정**", f"**{n(lost)}개**"], ["20초 안에 답을 못 준 수정(기록됐다고 말하지 않음)", f"{n(silent)}개"], ["정답과 비교", f"{len(done)}번, 틀린 칸 {n(wrong)}개"], [f"종료 뒤 세계가 멈춘 시간, 과반이 살아 있을 때 {len(alive)}번(중앙값 / 최대)", f"{ms(st.median(alive))} / {ms(max(alive))}"], [f"같은 시간, 과반이 죽었을 때 {len(broken)}번(중앙값 / 최대)", f'{ms(st.median(float(s["value"]) for s in broken))} / {ms(max(float(s["value"]) for s in broken))}'], ["수정에 답하기까지(중앙값 / 95%)", f"{ms(st.median(answers))} / {ms(pct(answers, .95))}"], ["수정이 화면에 확정되기까지(중앙값 / 95%)", f"{ms(st.median(shown))} / {ms(pct(shown, .95))}"]])}
@@ -167,6 +211,10 @@ def short(world):
 results = f"""{table(["고친 때", "다시 실행한 사건", "이 방식", "저장본부터 전부(이력 안 남김)", "저장본부터 전부"], short(512))}
 
 512×512칸 세계에서 과거를 하나 고친 뒤 지금을 다시 만든 시간의 중앙값입니다. 오래된 수정일수록 영향이 넓게 퍼져 이득이 줄고, 최악의 수정은 {ms(max(cell(512, AGES[-1], "ours", "ms")))}가 걸렸습니다.
+
+| 3초 안에 바라는 지금을 만드는 과거 찾기 | 찾은 횟수 |
+|---|---|
+{chr(10).join(f'| {name} | {"**" if m == "ours" else ""}{len(tries(m))}번 중 {hit(tries(m))}번{"**" if m == "ours" else ""} |' for m, name in WAY.items())}
 
 | 서버를 죽이면서 | 결과 |
 |---|---|

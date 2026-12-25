@@ -13,11 +13,11 @@ import java.util.*;
 public final class Meta {
     static final int EDIT = 1, CANCEL = 2, ASSIGN = 3, HORIZON = 4, DISCARD = 5;
 
-    /** 고친 일 하나. spots는 (칸, 한 일)의 짝 */
-    public record Edit(long index, long req, int tick, int[] spots) {
+    /** 고친 일 하나. spots는 (칸, 한 일)의 짝, luck은 이 수정이 일으키는 우연을 정하는 숫자 */
+    public record Edit(long index, long req, long luck, int tick, int[] spots) {
         List<Ev> events() {
             List<Ev> l = new ArrayList<>();
-            for (int i = 0; i < spots.length; i += 2) l.add(Rules.commandEvent(tick, index, i / 2, spots[i], spots[i + 1]));
+            for (int i = 0; i < spots.length; i += 2) l.add(Rules.commandEvent(tick, index, i / 2, spots[i], spots[i + 1], luck));
             return l;
         }
     }
@@ -44,8 +44,8 @@ public final class Meta {
     public Meta(int regions) { assign = new int[regions][0]; }
 
     // ---------- 기록 만들기 ----------
-    static byte[] edit(long req, int tick, int[] spots) {
-        Buf b = new Buf().u8(EDIT).i64(req).num(tick).num(spots.length);
+    static byte[] edit(long req, long luck, int tick, int[] spots) {
+        Buf b = new Buf().u8(EDIT).i64(req).i64(luck).num(tick).num(spots.length);
         for (int s : spots) b.num(s);
         return b.done();
     }
@@ -72,13 +72,15 @@ public final class Meta {
         Buf b = new Buf(data);
         switch (b.u8()) {
             case EDIT -> {
-                long req = b.i64();
+                long req = b.i64(), luck = b.i64();
                 int tick = b.i32();
                 int[] spots = new int[b.i32()];
                 for (int k = 0; k < spots.length; k++) spots[k] = b.i32();
                 if (requests.containsKey(req)) return;
-                if (tick <= horizon) { answer(req, -i); return; }
-                Edit e = new Edit(i, req, tick, spots);
+                // 같은 우연을 가진 수정이 같은 때에 둘이면 거기서 태어난 두 행위자의 번호가 같아진다
+                boolean twin = edits.values().stream().anyMatch(e -> e.tick == tick && e.luck == luck);
+                if (tick <= horizon || twin) { answer(req, -i); return; }
+                Edit e = new Edit(i, req, luck, tick, spots);
                 edits.put(i, e);
                 version = i;
                 answer(req, i);
@@ -147,16 +149,16 @@ public final class Meta {
 
     static void saveEdits(Buf b, SortedMap<Long, Edit> m) {
         b.num(m.size());
-        for (Edit e : m.values()) { b.num(e.index).i64(e.req).num(e.tick).num(e.spots.length); for (int s : e.spots) b.num(s); }
+        for (Edit e : m.values()) { b.num(e.index).i64(e.req).i64(e.luck).num(e.tick).num(e.spots.length); for (int s : e.spots) b.num(s); }
     }
     public static void loadEdits(Buf b, SortedMap<Long, Edit> m) {
         m.clear();
         for (int n = b.i32(); n-- > 0; ) {
-            long i = b.num(), req = b.i64();
+            long i = b.num(), req = b.i64(), luck = b.i64();
             int t = b.i32();
             int[] s = new int[b.i32()];
             for (int k = 0; k < s.length; k++) s[k] = b.i32();
-            m.put(i, new Edit(i, req, t, s));
+            m.put(i, new Edit(i, req, luck, t, s));
         }
     }
 

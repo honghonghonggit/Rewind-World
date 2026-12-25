@@ -39,11 +39,14 @@ export async function loadSpan(net: Net, info: Info, t1: number, t2: number, who
   const grid = info.size / info.region, asks: Promise<Reader | null>[] = [];
   for (let r = 0; r < grid * grid; r++) asks.push(net.call(VIEW, new Writer().num(r).u8(0).num(t1).num(t2).u8(whole ? 1 : 0).u8(people ? 1 : 0)));
   const base = whole ? new Tiles(info.size * info.size) : null;
-  const span: Span = { t1, t2, version: Infinity, changes: [], trips: [] };
+  const span: Span = { t1, t2, version: -1, changes: [], trips: [] };
   for (const r of await Promise.all(asks)) {
     if (!r) return null;
     r.num();
-    span.version = Math.min(span.version, r.num());
+    const version = r.num();
+    // 구역마다 다른 판을 답했으면 고치기 전과 뒤가 섞인 세계가 된다
+    if (whole && span.version >= 0 && span.version !== version) return null;
+    span.version = version;
     r.num(); r.num();
     if (r.bool()) for (let n = r.num(); n-- > 0;) { const p = r.num(); r.i64(); base!.lo[p] = r.lo; base!.hi[p] = r.hi; }
     for (let n = r.num(); n-- > 0;) { const pos = r.num(), t = r.num(); r.i64(); span.changes.push({ pos, t, lo: r.lo, hi: r.hi }); }

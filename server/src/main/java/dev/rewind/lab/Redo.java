@@ -82,7 +82,7 @@ public final class Redo {
             if (m.digest(T) != clean) throw new IllegalStateException("되돌린 뒤가 처음과 다름: 시드 " + seed + " 수정 " + id);
         }
     }
-    private static java.util.function.Supplier<Ev> commandOf(int t, int id, int pos, int op) { return () -> Rules.commandEvent(t, id, 0, pos, op); }
+    private static java.util.function.Supplier<Ev> commandOf(int t, int id, int pos, int op) { return () -> Rules.commandEvent(t, id, 0, pos, op, id); }
 
     private static void row(List<String> rows, int size, long seed, double age, int op, String method, long events, long t0) {
         double ms = (System.nanoTime() - t0) / 1e6;
