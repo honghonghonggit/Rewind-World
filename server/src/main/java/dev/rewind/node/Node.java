@@ -97,7 +97,10 @@ public final class Node implements Raft.Host {
         /** 지도자가 한 번이라도 믿을 수 있다고 확인했는가 */
         boolean ready;
         int finalAt;
-        /** 지금 이름표로 지도자에게 "여기까지는 할 일이 없다"고 알린 가장 뒤 틱 */
+        /**
+         * 지도자에게 "여기까지는 할 일이 없다"고 알린 가장 뒤 틱. 내가 새 의심을 만들 때만 지운다.
+         * 옆에서 받은 의심은 지도자가 이미 알 수 있고, 그러면 회차가 다시 오르지 않아 앞서 알린 것이 여전히 쓰인다.
+         */
         int claimed;
         /**
          * 의심. 소식을 다른 서버에서 받기로 바꾸면 이미 끝났다고 알린 과거가 잠시 달라질 수 있다.
@@ -131,7 +134,6 @@ public final class Node implements Raft.Host {
             uid = ++uids;
             ready = false;
             finalAt = 0;
-            claimed = 0;
         }
         boolean fed() { for (Source s : src) if (s != null && !s.synced) return false; return true; }
         int limit() {
@@ -364,7 +366,7 @@ public final class Node implements Raft.Host {
                 readDoubts(b, h);
                 Region.Feed f = Wire.feed(b);
                 if (f.base() > h.eng.base) { s.at = t - SRC_TIMEOUT + 40; return; }
-                if (h.eng.adopt(via, f) < h.claimed && spreadDoubt) h.doubt(env.random());
+                if (h.eng.adopt(via, f) < h.claimed && spreadDoubt) { h.doubt(env.random()); h.claimed = 0; }
                 s.synced = true;
                 s.tries = 0;
                 s.at = t;
