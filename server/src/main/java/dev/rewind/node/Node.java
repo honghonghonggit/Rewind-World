@@ -39,6 +39,8 @@ public final class Node implements Raft.Host {
     public long settledVersion;
     private int leaderTick;
     private long nowAt, statusTerm;
+    /** 지도자가 마지막으로 알려 준 회차 */
+    private long knownRound;
     /** 지금 믿고 물어볼 수 있는 구역들: 구역 -> 서버들 */
     public Map<Integer, List<Integer>> trusted = new HashMap<>();
 
@@ -47,6 +49,9 @@ public final class Node implements Raft.Host {
     private final Map<Long, Long> reportAt = new HashMap<>();
     private final long[] heard;
     private final int[] imagesOn;
+    /** 지금 회차. 의심이 새로 생길 때마다 오르고, 이 회차를 알고 만든 보고만 확정에 쓴다. */
+    private long round, rounds;
+    private final Set<Long> seenDoubts = new HashSet<>();
     private long leadSince = -1, nextStatus, nextPlan, plannedAt = -1;
     private final TreeMap<Long, Integer> touched = new TreeMap<>();
     private final Set<Long> proposed = new HashSet<>();
@@ -71,7 +76,8 @@ public final class Node implements Raft.Host {
     static final class Source { int server = -1; long session, recv, acked, at; boolean synced; int progress, tries; }
     static final class Subscriber {
         int server, region, count, low = Integer.MAX_VALUE, progress = -2;
-        long session, sent, at, acked, told;
+        int told;
+        long session, sent, at, acked;
         Buf ops = new Buf();
         final ArrayDeque<long[]> late = new ArrayDeque<>();
     }
@@ -88,10 +94,11 @@ public final class Node implements Raft.Host {
         /** 지금 이름표로 지도자에게 "여기까지는 할 일이 없다"고 알린 가장 뒤 틱 */
         int claimed;
         /**
-         * 의심 번호. 소식을 다른 서버에서 받기로 바꾸면 이미 끝났다고 알린 과거가 잠시 달라질 수 있다.
-         * 그때 번호를 올리고 소식과 함께 옆으로 퍼뜨려, 번호가 모두 같아진 뒤의 보고로만 다시 확정한다.
+         * 의심. 소식을 다른 서버에서 받기로 바꾸면 이미 끝났다고 알린 과거가 잠시 달라질 수 있다.
+         * 그때 의심 하나를 만들어 소식과 함께 옆으로 퍼뜨린다. 받은 구역은 앞서 받은 확인을 버리고,
+         * 처음 보는 의심을 안 지도자는 회차를 올려 그 뒤에 만든 보고로만 다시 확정한다.
          */
-        long doubt;
+        final List<Long> doubts = new ArrayList<>();
         final long born = env.now();
 
         Host(int region, Region.Image im) {
@@ -113,8 +120,8 @@ public final class Node implements Raft.Host {
             }
         }
         void doubt(long d) {
-            if (d <= doubt) return;
-            doubt = d;
+            if (doubts.contains(d)) return;
+            doubts.add(d);
             uid = ++uids;
             ready = false;
             finalAt = 0;
@@ -204,7 +211,7 @@ public final class Node implements Raft.Host {
                 // 받았다는 답이 온 것도 잠시 더 갖고 있는다. 받은 쪽의 보고가 지도자에게 늦게 가면 그 사이가 비어 보인다
                 while (!s.late.isEmpty() && s.late.peek()[0] <= s.acked && t - s.late.peek()[2] > 150) s.late.poll();
                 if (!s.late.isEmpty() && t - s.late.peek()[2] > 1500) it.remove(); // 상대가 죽었거나 갈아탔다
-                else if (t - s.at >= KEEPALIVE || s.told != h.doubt) flush(h, s);
+                else if (t - s.at >= KEEPALIVE || s.told < h.doubts.size()) flush(h, s);
             }
         }
         if (t >= nextReport) { nextReport = t + REPORT_EVERY; report(); }
@@ -249,7 +256,7 @@ public final class Node implements Raft.Host {
         long before = pick.eng.fresh + pick.eng.redone + pick.eng.undone;
         pick.eng.run(pick.limit(), SLICE);
         executed += pick.eng.fresh + pick.eng.redone + pick.eng.undone - before;
-        for (Subscriber s : new ArrayList<>(pick.subs)) if (s.count > 0 || s.progress != pick.eng.pending() || s.told != pick.doubt) flush(pick, s);
+        for (Subscriber s : new ArrayList<>(pick.subs)) if (s.count > 0 || s.progress != pick.eng.pending() || s.told < pick.doubts.size()) flush(pick, s);
         drain();
         return true;
     }
@@ -285,16 +292,24 @@ public final class Node implements Raft.Host {
 
     private void flush(Host h, Subscriber s) {
         s.sent++;
-        s.told = h.doubt;
         s.progress = h.eng.pending();
         s.at = env.now();
         s.late.add(new long[]{s.sent, s.count > 0 ? s.low : Integer.MAX_VALUE, s.at});
-        byte[] m = new Buf().u8(DELTA).num(h.region).num(s.region).i64(s.session).num(s.sent).num(s.progress).num(h.doubt).num(s.count).raw(s.ops.a, 0, s.ops.n).done();
+        Buf o = new Buf().u8(DELTA).num(h.region).num(s.region).i64(s.session).num(s.sent).num(s.progress);
+        writeDoubts(o, h, s.told);
+        s.told = h.doubts.size();
+        byte[] m = o.num(s.count).raw(s.ops.a, 0, s.ops.n).done();
         s.ops.n = 0;
         s.count = 0;
         s.low = Integer.MAX_VALUE;
         to(s.server, m);
     }
+
+    private static void writeDoubts(Buf o, Host h, int from) {
+        o.num(h.doubts.size() - from);
+        for (long d : h.doubts.subList(from, h.doubts.size())) o.i64(d);
+    }
+    private static void readDoubts(Buf b, Host h) { for (int n = b.i32(); n-- > 0; ) h.doubt(b.i64()); }
 
     private Source sourceFor(int from, int region, int via, long session) {
         Host h = hosts.get(region);
@@ -321,8 +336,9 @@ public final class Node implements Raft.Host {
                 s.server = from; s.region = who; s.session = session; s.at = t;
                 s.progress = h.eng.pending();
                 h.subs.add(s);
-                Buf o = new Buf().u8(FULL).num(region).num(who).i64(session).num(s.progress).num(h.doubt);
-                s.told = h.doubt;
+                Buf o = new Buf().u8(FULL).num(region).num(who).i64(session).num(s.progress);
+                writeDoubts(o, h, 0);
+                s.told = h.doubts.size();
                 Wire.feed(o, h.eng.feedFor(who));
                 to(from, o.done());
             }
@@ -336,12 +352,11 @@ public final class Node implements Raft.Host {
                 Source s = sourceFor(from, region, via, b.i64());
                 if (s == null || s.synced) return;
                 int progress = b.i32();
-                long doubt = b.num();
-                Region.Feed f = Wire.feed(b);
                 Host h = hosts.get(region);
+                readDoubts(b, h);
+                Region.Feed f = Wire.feed(b);
                 if (f.base() > h.eng.base) { s.at = t - SRC_TIMEOUT + 40; return; }
-                h.doubt(doubt);
-                if (h.eng.adopt(via, f) < h.claimed && spreadDoubt) h.doubt((h.doubt >> 16) + 1 << 16 | env.random() & 0xffff);
+                if (h.eng.adopt(via, f) < h.claimed && spreadDoubt) h.doubt(env.random());
                 s.synced = true;
                 s.tries = 0;
                 s.at = t;
@@ -361,7 +376,7 @@ public final class Node implements Raft.Host {
                 s.at = t;
                 s.progress = b.i32();
                 Host h = hosts.get(region);
-                h.doubt(b.num());
+                readDoubts(b, h);
                 int slot = h.eng.slotOf(via);
                 for (int n = b.i32(); n-- > 0; ) {
                     int k = b.u8();
@@ -381,9 +396,13 @@ public final class Node implements Raft.Host {
                 if (!raft.isLeader()) return;
                 heard[from] = t;
                 imagesOn[from] = b.i32();
+                long saw = b.num();
+                boolean news = false;
+                for (int n = b.i32(); n-- > 0; ) news |= seenDoubts.add(b.i64());
+                if (news) round = ++rounds;
                 Set<Long> now = new HashSet<>();
                 for (int n = b.i32(); n-- > 0; ) {
-                    Settle.Report r = Settle.Report.read(b);
+                    Settle.Report r = Settle.Report.read(b, saw);
                     reports.put(r.key(), r);
                     reportAt.put(r.key(), t);
                     now.add(r.key());
@@ -430,8 +449,8 @@ public final class Node implements Raft.Host {
         if (term < raft.term || term < statusTerm) return;
         statusTerm = term;
         int tick = b.i32();
-        leaderTick = tick;
-        nowAt = t;
+        if (!raft.isLeader()) { leaderTick = tick; nowAt = t; }
+        knownRound = b.num();
         boolean known = b.bool();
         if (!known) return;
         settled = b.i32();
@@ -500,6 +519,11 @@ public final class Node implements Raft.Host {
         Buf b = new Buf().u8(REPORT).num(complete(meta.horizon) ? meta.horizon : complete(meta.discard) ? meta.discard : -1);
         List<Integer> all = new ArrayList<>();
         for (int r = 0; r < cfg.regions(); r++) if (mine(r)) all.add(r);
+        Set<Long> doubts = new LinkedHashSet<>();
+        // 다 보내지 않아도 되지만, 두 보고 사이에 새로 안 것은 빠지면 안 되므로 넉넉히 보낸다
+        for (Host h : hosts.values()) doubts.addAll(h.doubts.subList(Math.max(0, h.doubts.size() - 32), h.doubts.size()));
+        b.num(knownRound).num(doubts.size());
+        for (long d : doubts) b.i64(d);
         b.num(all.size());
         for (int r : all) {
             Host h = hosts.get(r);
@@ -514,7 +538,7 @@ public final class Node implements Raft.Host {
             }
             int p = h == null ? 0 : h.eng.pending();
             if (h != null) h.claimed = Math.max(h.claimed, p);
-            new Settle.Report(id, r, h == null ? 0 : h.uid, h == null ? 0 : h.doubt, meta.version, h != null, p, srcs, subs).write(b);
+            new Settle.Report(id, r, h == null ? 0 : h.uid, knownRound, meta.version, h != null, p, srcs, subs).write(b);
         }
         to(raft.leader, b.done());
     }
@@ -526,6 +550,10 @@ public final class Node implements Raft.Host {
         Arrays.fill(imagesOn, -1);
         reports.clear();
         proposed.clear();
+        seenDoubts.clear();
+        // 앞선 지도자의 회차와 겹치지 않게 임기를 앞에 붙인다. 새 지도자는 자기 회차를 안 뒤에 만든 보고만 쓴다
+        rounds = Math.max(rounds, raft.term << 20);
+        round = ++rounds;
         plannedAt = -1;
         nowAt = Math.max(nowAt, t - cfg.tickMs());
     }
@@ -539,12 +567,12 @@ public final class Node implements Raft.Host {
         for (int r = 0; r < cfg.regions(); r++) for (int s : meta.assign[r]) {
             assigned++;
             Settle.Report p = reports.get(Settle.Report.key(s, r));
-            if (p != null && alive(s, t)) live.add(p);
+            if (p != null && p.round() == round && alive(s, t)) live.add(p);
         }
         if (t >= nextStatus) {
             nextStatus = t + STATUS_EVERY;
-            Settle.Result best = live.isEmpty() ? null : Settle.best(live, cfg.regions(), touched, false);
-            Buf b = new Buf().u8(STATUS).num(raft.term).num(nowTick).bool(best != null);
+            Settle.Result best = live.isEmpty() ? null : Settle.best(live, cfg.regions(), touched, Math.max(2, 100 / cfg.tickMs()), false);
+            Buf b = new Buf().u8(STATUS).num(raft.term).num(nowTick).num(round).bool(best != null);
             if (best != null) {
                 b.num(Math.min(best.tick(), nowTick)).num(best.version()).num(best.hosts().size());
                 best.hosts().sort(Comparator.comparingInt(r -> rank(r.region(), r.server())));
@@ -560,7 +588,7 @@ public final class Node implements Raft.Host {
         if (meta.horizon == meta.discard) {
             int h = (nowTick - cfg.window()) / cfg.foldEvery() * cfg.foldEvery();
             if (h <= meta.horizon) return;
-            Settle.Result all = Settle.best(live, cfg.regions(), touched, true);
+            Settle.Result all = Settle.best(live, cfg.regions(), touched, 0, true);
             if (all != null && all.tick() >= h && all.version() == meta.version) raft.propose(Meta.horizon(h, meta.assignIndex, meta.version));
         } else {
             int have = 0;
@@ -619,14 +647,17 @@ public final class Node implements Raft.Host {
         if (!changed && !moving) {
             int hi = -1, lo = -1;
             for (int s = 0; s < n; s++) if (alive(s, t)) { if (hi < 0 || load[s] > load[hi]) hi = s; if (lo < 0 || load[s] < load[lo]) lo = s; }
-            if (load[hi] - load[lo] >= 2) for (int r = 0; r < a.length; r++) if (a[r][0] == hi && !has(a[r], lo) || r == a.length - 1 && has(a[r], hi) && !has(a[r], lo)) {
-                // 새 서버가 다 따라잡을 때까지 원래 서버도 계속 맡는다
-                int[] w = new int[a[r].length + 1];
-                w[0] = lo;
-                System.arraycopy(a[r], 0, w, 1, a[r].length);
-                a[r] = w;
-                changed = true;
-                break;
+            if (load[hi] - load[lo] >= 2) {
+                int from = -1;
+                for (int r = a.length; r-- > 0; ) if (has(a[r], hi) && !has(a[r], lo) && (from < 0 || a[r][0] == hi || a[from][0] != hi)) from = r;
+                if (from >= 0) {
+                    // 새 서버가 다 따라잡을 때까지 원래 서버도 계속 맡는다
+                    int[] w = new int[a[from].length + 1];
+                    w[0] = lo;
+                    System.arraycopy(a[from], 0, w, 1, a[from].length);
+                    a[from] = w;
+                    changed = true;
+                }
             }
         }
         if (changed) raft.propose(Meta.assign(a));
@@ -654,6 +685,17 @@ public final class Node implements Raft.Host {
             Long i = meta.requests.get(a.getKey());
             if (i != null) { asks.remove(a.getKey()); a.getValue().answer.done(i); }
         }
+    }
+
+    /** 입구에 주기적으로 알리는 것 */
+    public byte[] brief() {
+        Buf b = new Buf().num(nowTick).num(settled).num(settledVersion).num(meta.version).num(meta.horizon).num(meta.discard).num(raft.leader).num(raft.term).num(raft.commit).num(executed);
+        long mem = 0;
+        for (Host h : hosts.values()) mem += h.eng.eventCount();
+        b.num(mem).num(hosts.size());
+        for (int[] r : meta.assign) { b.num(r.length); for (int s : r) b.num(s); }
+        for (int r = 0; r < cfg.regions(); r++) { List<Integer> l = trusted.getOrDefault(r, List.of()); b.num(l.size()); for (int s : l) b.num(s); }
+        return b.done();
     }
 
     /** 구역 하나에 물어본다. 믿을 수 있는 서버가 없거나 답이 늦으면 null */

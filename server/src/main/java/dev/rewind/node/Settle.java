@@ -14,9 +14,9 @@ final class Settle {
     record Src(int region, int server, long session, long recv, boolean synced) {}
     /** late: 아직 받았다는 답이 없는 (번호, 가장 이른 틱) */
     record Sub(int server, int region, long session, long sent, List<long[]> late) {}
-    record Report(int server, int region, long uid, long doubt, long version, boolean loaded, int pending, List<Src> srcs, List<Sub> subs) {
+    record Report(int server, int region, long uid, long round, long version, boolean loaded, int pending, List<Src> srcs, List<Sub> subs) {
         void write(Buf b) {
-            b.num(server).num(region).i64(uid).num(doubt).num(version).bool(loaded).num(pending).num(srcs.size());
+            b.num(server).num(region).i64(uid).num(version).bool(loaded).num(pending).num(srcs.size());
             for (Src s : srcs) b.num(s.region).num(s.server).i64(s.session).num(s.recv).bool(s.synced);
             b.num(subs.size());
             for (Sub s : subs) {
@@ -24,9 +24,9 @@ final class Settle {
                 for (long[] l : s.late) b.num(l[0]).num(l[1]);
             }
         }
-        static Report read(Buf b) {
+        static Report read(Buf b, long round) {
             int server = b.i32(), region = b.i32();
-            long uid = b.i64(), doubt = b.num(), version = b.num();
+            long uid = b.i64(), version = b.num();
             boolean loaded = b.bool();
             int pending = b.i32();
             List<Src> srcs = new ArrayList<>();
@@ -39,7 +39,7 @@ final class Settle {
                 for (int k = b.i32(); k-- > 0; ) late.add(new long[]{b.num(), b.num()});
                 subs.add(new Sub(s, r, ses, sent, late));
             }
-            return new Report(server, region, uid, doubt, version, loaded, pending, srcs, subs);
+            return new Report(server, region, uid, round, version, loaded, pending, srcs, subs);
         }
         long key() { return key(server, region); }
         static long key(int server, int region) { return (long) server << 32 | region; }
@@ -53,15 +53,16 @@ final class Settle {
 
     /**
      * 구역마다 하나 이상이 남는 한에서 가장 늦은 서버를 빼 가며 가장 큰 틱을 찾는다.
-     * edits: 판 번호 -> 그 수정의 틱. 어떤 구역은 반영했고 어떤 구역은 아직인 수정이 있으면 그 틱 앞까지만 확정이다.
+     * 다만 slack틱 안쪽의 차이는 봐준다. 늘 한 틱 늦는 서버를 뺐다가는 그 서버는 영영 확인받지 못한다.
+     * touched: 판 번호 -> 그 수정의 틱. 어떤 구역은 반영했고 어떤 구역은 아직인 수정이 있으면 그 틱 앞까지만 확정이다.
      */
-    static Result best(Collection<Report> all, int regions, SortedMap<Long, Integer> touched, boolean everyone) {
+    static Result best(Collection<Report> all, int regions, SortedMap<Long, Integer> touched, int slack, boolean everyone) {
         Map<Long, Report> in = new HashMap<>();
         for (Report r : all) if (r.loaded) in.put(r.key(), r);
         if (everyone && in.size() < all.size()) return null;
         Map<Long, Integer> bound = new HashMap<>();
         for (Report r : in.values()) bound.put(r.key(), bound(r, in));
-        Result best = null;
+        List<Result> found = new ArrayList<>();
         while (true) {
             // 소식을 주는 쪽이 빠졌거나 소식 줄을 확인할 수 없는 구역은 믿지 않는다
             for (boolean cut = true; cut; ) {
@@ -75,18 +76,24 @@ final class Settle {
             }
             BitSet cover = new BitSet();
             for (Report r : in.values()) cover.set(r.region);
-            if (cover.cardinality() < regions) return best;
+            if (cover.cardinality() < regions) break;
             long lo = Long.MAX_VALUE, hi = 0;
             int tick = Integer.MAX_VALUE;
             for (Report r : in.values()) { lo = Math.min(lo, r.version); hi = Math.max(hi, r.version); tick = Math.min(tick, bound.get(r.key()) - 1); }
             for (int t : touched.subMap(lo + 1, hi + 1).values()) tick = Math.min(tick, t - 1);
-            if (best == null || lo > best.version || lo == best.version && tick > best.tick) best = new Result(tick, lo, new ArrayList<>(in.values()));
-            if (everyone) return best;
+            Result now = new Result(tick, lo, new ArrayList<>(in.values()));
+            if (everyone) return now;
+            found.add(now);
             // 판이 뒤처진 구역, 그다음 계산이 뒤처진 구역 순으로 하나 뺀다
             Report worst = null;
             for (Report r : in.values()) if (worst == null || r.version < worst.version || r.version == worst.version && bound.get(r.key()) < bound.get(worst.key())) worst = r;
             in.remove(worst.key());
         }
+        Result best = null;
+        for (Result x : found) if (best == null || x.version > best.version || x.version == best.version && x.tick > best.tick) best = x;
+        // 서버를 많이 남긴 것부터 담겨 있다
+        for (Result x : found) if (x.version == best.version && x.tick >= best.tick - slack) return x;
+        return null;
     }
 
     /** 이 구역이 앞으로 바꿀 수 있는 가장 이른 틱. 알 수 없으면 -1 */
@@ -95,7 +102,7 @@ final class Settle {
         for (Src s : r.srcs) {
             if (!s.synced) return -1;
             Report from = in.get(Report.key(s.server, s.region));
-            if (from == null || from.doubt != r.doubt) return -1; // 한쪽만 의심이 풀렸거나 번졌으면 서로 다른 때의 보고다
+            if (from == null) return -1;
             Sub mine = null;
             for (Sub u : from.subs) if (u.server == r.server && u.region == r.region && u.session == s.session) mine = u;
             if (mine == null) return -1;

@@ -11,7 +11,7 @@ import static dev.rewind.world.Tile.*;
  * 이 약속을 어기면 영향받은 사건을 위치만으로 찾을 수 없어 재계산 결과가 틀린다.
  */
 public final class Rules {
-    public static final int SIGHT = 2, JUMP = 14, MAX_WALK = 40;
+    public static final int SIGHT = 2, JUMP = 14, MAX_WALK = 100;
     public static final int DAY = 240;
 
     // 주민의 할 일

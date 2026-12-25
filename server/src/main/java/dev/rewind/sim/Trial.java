@@ -99,6 +99,7 @@ public final class Trial {
             x.index = i;
             if (i > 0) {
                 acked++;
+                if (chaos && rnd.nextBoolean()) firstSettled(i, 0);
                 // 세 번에 한 번은 재계산이 한창일 때를 노려 죽인다
                 if (chaos && rnd.nextInt(3) == 0) w.at(rnd.nextInt(60_000), () -> { if (chaos && up() > 2) { hitDuring++; crash(rnd.nextInt(5)); } });
             } else refused++;
@@ -153,6 +154,19 @@ public final class Trial {
         // 더 새로운 수정을 반영한 서버가 하나라도 있으면 옆 구역에 그 영향이 번지는 중이라, 옛 판의 확정과 비교할 수 없다
         for (var x : w.m) if (g == null || x.up() && x.node.meta.version > g.settledVersion) return;
         if (g.settled > 0 && check(g, g.settled, g.settledVersion, true)) midChecks++;
+    }
+
+    /** 수정이 막 확정됐다고 화면에 뜨는 첫 순간을 노린다. 확정을 너무 일찍 선언하는 잘못은 이때 드러난다. */
+    private void firstSettled(long index, int tries) {
+        w.at(500, () -> {
+            if (!chaos || tries > 800) return;
+            long newest = 0;
+            Node g = null;
+            for (var x : w.m) if (x.up()) { newest = Math.max(newest, x.node.meta.version); if (!x.paused && x.node.settledVersion >= index && x.node.settled > 0) g = x.node; }
+            if (newest > index) return;
+            if (g == null) { firstSettled(index, tries + 1); return; }
+            if (check(g, g.settled, g.settledVersion, true)) midChecks++;
+        });
     }
 
     private boolean check(Node g, int tick, long version, boolean loose) {
@@ -219,12 +233,20 @@ public final class Trial {
         for (var x : w.m) v = Math.max(v, x.node.meta.version);
         for (var x : w.m) for (var t : x.node.trusted.entrySet()) for (int k : t.getValue()) if (!w.m[k].node.ready(t.getKey())) return false;
         for (var x : w.m) if (x.node.settledVersion != v || x.node.nowTick - x.node.settled > 20 || x.node.trusted.size() < w.cfg.regions()) return false;
-        return true;
+        // 장애가 끝났으면 모양도 처음으로 돌아와야 한다: 구역마다 두 벌 모두 믿을 수 있고, 일이 고르게 나뉘고, 굳히기가 밀리지 않는다
+        Node g = w.m[0].node;
+        int[] load = new int[w.m.length];
+        for (int r = 0; r < w.cfg.regions(); r++) {
+            if (g.meta.assign[r].length != w.cfg.copies()) return false;
+            for (int s : g.meta.assign[r]) { load[s]++; if (!g.trusted.get(r).contains(s)) return false; }
+        }
+        if (Arrays.stream(load).max().getAsInt() - Arrays.stream(load).min().getAsInt() > 1) return false;
+        return g.meta.horizon == g.meta.discard && g.nowTick - g.meta.horizon <= w.cfg.window() + 2 * w.cfg.foldEvery();
     }
 
     private void finish() {
         if (!quiet()) {
-            StringBuilder b = new StringBuilder("장애가 끝났는데 확정이 따라오지 못함:");
+            StringBuilder b = new StringBuilder("장애가 끝났는데 처음 모양으로 돌아오지 못함: 배정 " + Arrays.deepToString(w.m[0].node.meta.assign) + " 믿음 " + w.m[0].node.trusted);
             for (var x : w.m) b.append(" [").append(x.id).append(" 지금 ").append(x.node.nowTick).append(" 확정 ").append(x.node.settled).append(" 판 ").append(x.node.settledVersion).append('/').append(x.node.meta.version)
                 .append(" 지도자 ").append(x.node.raft.leader).append(" 굳힘 ").append(x.node.meta.horizon).append('/').append(x.node.meta.discard).append(" 구역 ").append(x.node.trusted.keySet()).append(']');
             if (System.getProperty("why") != null) for (var x : w.m) System.out.print(x.node.describe());

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rewind-World · 안 죽고 과거도 고치는 세계</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e8663c'/><path d='M16 7a9 9 0 1 1-8.5 6M7 6v7h7' fill='none' stroke='%23fffaf0' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="left">
+<header class="card" id="head">
+  <h1>안 죽고 과거도 고치는 세계</h1>
+  <p id="lead">시간을 되돌려 나무 한 그루를 심거나 번개를 쳐 보세요. 지금의 마을이 바뀝니다.</p>
+</header>
+<section class="card" id="panel" hidden></section>
+</div>
+<aside class="card" id="side">
+  <div class="count">
+    <div><b id="kills">0</b><span>서버가 죽은 횟수</span></div>
+    <div><b><em id="lost">0</em><small id="lostof"></small></b><span>사라진 수정</span></div>
+  </div>
+  <div class="row"><h2>세계를 돌리는 서버</h2><button id="own" class="mini" aria-pressed="false">맡은 땅 보기</button></div>
+  <ul id="servers"></ul>
+  <p id="sideNote">서버를 아무거나 꺼 보세요. 세계는 계속됩니다.</p>
+  <button id="verify" class="wide">정답과 비교하기</button>
+  <p id="verdict" hidden></p>
+</aside>
+<div class="card" id="mini"><canvas id="minimap" width="320" height="320"></canvas><div class="zoom"><button id="zin" aria-label="확대">＋</button><button id="zout" aria-label="축소">－</button></div></div>
+<div id="toast" role="status" hidden></div>
+<nav class="card" id="tools"></nav>
+<footer class="card" id="time">
+  <button id="play" aria-label="재생 또는 멈춤"></button>
+  <button id="speed" class="mini">×1</button>
+  <div id="clock"><b id="day"></b><span id="ago"></span></div>
+  <div id="bar"><div id="track"><div id="fill"></div><div id="ticks"></div><div id="pins"></div><div id="knob"></div></div></div>
+  <button id="live">지금으로</button>
+</footer>
+<div id="wait"><b>세계에 들어가는 중</b></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

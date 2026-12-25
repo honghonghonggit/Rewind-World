@@ -25,6 +25,8 @@ public final class Meta {
     public long index;
     /** 살아 있는 수정. 굳힌 것과 취소된 것은 빠진다. */
     public final TreeMap<Long, Edit> edits = new TreeMap<>();
+    /** 굳혀서 더는 고칠 수 없는 수정. 처음부터 다시 돌려 확인할 때만 쓴다. */
+    public final TreeMap<Long, Edit> archive = new TreeMap<>();
     /** 요청 번호 -> 확정 번호(거절이면 음수). 다시 보낸 같은 요청을 두 번 반영하지 않으려고 둔다. */
     public final LinkedHashMap<Long, Long> requests = new LinkedHashMap<>();
     /** 구역 -> 맡은 서버들. 첫 번째가 화면 색의 주인 */
@@ -106,7 +108,7 @@ public final class Meta {
                 int h = b.i32();
                 if (h != horizon || h == discard) return;
                 discard = h;
-                edits.values().removeIf(e -> e.tick <= h);
+                edits.values().removeIf(e -> { if (e.tick <= h) archive.put(e.index, e); return e.tick <= h; });
                 fx.discarded(h);
             }
             default -> throw new IllegalStateException("모르는 기록");
@@ -134,25 +136,36 @@ public final class Meta {
     byte[] save() {
         Buf b = new Buf().num(index).num(horizon).num(horizonVersion).num(discard).num(version).num(assignIndex);
         writeAssign(b, assign);
-        b.num(edits.size());
-        for (Edit e : edits.values()) { b.num(e.index).i64(e.req).num(e.tick).num(e.spots.length); for (int s : e.spots) b.num(s); }
+        saveEdits(b, edits);
+        saveEdits(b, archive);
         b.num(requests.size());
         requests.forEach((k, v) -> b.i64(k).i64(v));
         return b.done();
+    }
+
+    public byte[] allEdits() { Buf b = new Buf().num(version); saveEdits(b, edits); saveEdits(b, archive); return b.done(); }
+
+    static void saveEdits(Buf b, SortedMap<Long, Edit> m) {
+        b.num(m.size());
+        for (Edit e : m.values()) { b.num(e.index).i64(e.req).num(e.tick).num(e.spots.length); for (int s : e.spots) b.num(s); }
+    }
+    public static void loadEdits(Buf b, SortedMap<Long, Edit> m) {
+        m.clear();
+        for (int n = b.i32(); n-- > 0; ) {
+            long i = b.num(), req = b.i64();
+            int t = b.i32();
+            int[] s = new int[b.i32()];
+            for (int k = 0; k < s.length; k++) s[k] = b.i32();
+            m.put(i, new Edit(i, req, t, s));
+        }
     }
 
     void load(byte[] d) {
         Buf b = new Buf(d);
         index = b.num(); horizon = b.i32(); horizonVersion = b.num(); discard = b.i32(); version = b.num(); assignIndex = b.num();
         readAssign(b, assign);
-        edits.clear();
-        for (int n = b.i32(); n-- > 0; ) {
-            long i = b.num(), req = b.i64();
-            int t = b.i32();
-            int[] s = new int[b.i32()];
-            for (int k = 0; k < s.length; k++) s[k] = b.i32();
-            edits.put(i, new Edit(i, req, t, s));
-        }
+        loadEdits(b, edits);
+        loadEdits(b, archive);
         requests.clear();
         for (int n = b.i32(); n-- > 0; ) requests.put(b.i64(), b.i64());
     }
