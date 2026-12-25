@@ -79,30 +79,30 @@ def gain_table():
 
 def chart():
     """세계 크기별 작은 그래프 두 개. 세로는 로그 눈금"""
-    W, H, L, T, PW, PH = 960, 400, 66, 74, 320, 250
+    W, H, L, T, PW, PH = 1080, 448, 84, 112, 390, 250
     top, low = 4, -2
     y = lambda v: T + PH * (top - math.log10(max(v, 0.01))) / (top - low)
     col = dict(ours="#d4532b", snapshot="#4b5563", plain="#8a919c")
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="Pretendard,\'Apple SD Gothic Neo\',\'Malgun Gothic\',sans-serif" role="img" aria-label="과거를 고쳤을 때 다시 계산하는 시간">',
-         f'<rect width="{W}" height="{H}" rx="14" fill="#fffaf0"/>', '<text x="24" y="33" font-size="18" font-weight="700" fill="#2b2a33">과거를 하나 고친 뒤 지금을 다시 만드는 시간 (중앙값, 세로는 10배 눈금)</text>']
+         f'<rect width="{W}" height="{H}" rx="16" fill="#fffaf0"/>', '<text x="28" y="42" font-size="21" font-weight="800" fill="#2b2a33">과거를 하나 고친 뒤 지금을 다시 만드는 시간</text><text x="28" y="68" font-size="15" fill="#6f6a63">중앙값입니다. 눈금 한 칸이 10배라서, 두 칸 아래면 100배 빠릅니다</text>']
     for k, world in enumerate((256, 512)):
-        x0 = L + k * (PW + 136)
+        x0 = L + k * (PW + 116)
         x = lambda i: x0 + 18 + i * (PW - 36) / (len(AGES) - 1)
-        o.append(f'<text x="{x0}" y="{T - 14}" font-size="14" font-weight="700" fill="#2b2a33">{world}×{world}칸 세계</text>')
+        o.append(f'<text x="{x0}" y="{T - 14}" font-size="16" font-weight="700" fill="#2b2a33">{world}×{world}칸 세계</text>')
         for e in range(low, top + 1):
             o.append(f'<line x1="{x0}" x2="{x0 + PW}" y1="{y(10 ** e):.1f}" y2="{y(10 ** e):.1f}" stroke="#e6dcc8"/>')
-            o.append(f'<text x="{x0 - 8}" y="{y(10 ** e) + 4:.1f}" font-size="12" text-anchor="end" fill="#6f6a63">{ {-2: "0.01ms", -1: "0.1ms", 0: "1ms", 1: "10ms", 2: "0.1초", 3: "1초", 4: "10초"}[e] }</text>')
+            o.append(f'<text x="{x0 - 10}" y="{y(10 ** e) + 4:.1f}" font-size="14" text-anchor="end" fill="#6f6a63">{ {-2: "0.01ms", -1: "0.1ms", 0: "1ms", 1: "10ms", 2: "0.1초", 3: "1초", 4: "10초"}[e] }</text>')
         for i, a in enumerate(AGES):
-            o.append(f'<text x="{x(i):.1f}" y="{T + PH + 20}" font-size="12" text-anchor="middle" fill="#6f6a63">{a:g}일 전</text>')
+            o.append(f'<text x="{x(i):.1f}" y="{T + PH + 24}" font-size="14" text-anchor="middle" fill="#6f6a63">{a:g}일 전</text>')
         for m, c in col.items():
             v = [st.median(cell(world, a, m, "ms")) for a in AGES]
             o.append(f'<polyline fill="none" stroke="{c}" stroke-width="{3 if m == "ours" else 2}" stroke-linejoin="round" points="' + " ".join(f"{x(i):.1f},{y(q):.1f}" for i, q in enumerate(v)) + '"/>')
             for i, q in enumerate(v):
                 o.append(f'<circle cx="{x(i):.1f}" cy="{y(q):.1f}" r="4.5" fill="{c}" stroke="#fffaf0" stroke-width="2"/>')
-    lx = 66
+    lx = 84
     for m, name in (("ours", "영향받은 사건만(이 방식)"), ("snapshot", "고친 날 저장본부터 전부"), ("plain", "고친 날 저장본부터 전부(이력 안 남김)")):
-        o.append(f'<rect x="{lx}" y="{H - 30}" width="18" height="4" rx="2" fill="{col[m]}"/><text x="{lx + 25}" y="{H - 24}" font-size="13" fill="#2b2a33">{name}</text>')
-        lx += 250
+        o.append(f'<rect x="{lx}" y="{H - 30}" width="18" height="4" rx="2" fill="{col[m]}"/><text x="{lx + 25}" y="{H - 24}" font-size="15" fill="#2b2a33">{name}</text>')
+        lx += 268
     o.append("</svg>")
     (ROOT / "docs/images").mkdir(parents=True, exist_ok=True)
     (ROOT / "docs/images/redo.svg").write_text("\n".join(o) + "\n", encoding="utf-8")
@@ -128,6 +128,77 @@ answers, shown, checks = [float(r["value"]) for r in of("answer") if float(r["va
 wrong = sum(max(0, int(r["value"])) for r in checks)
 done = [r for r in checks if int(r["value"]) >= 0]
 seconds = 360
+
+
+FONT = "Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif"
+
+
+def picture(name, w, h, label, parts):
+    head = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" font-family="{FONT}" role="img" aria-label="{label}">'
+    (ROOT / "docs/images" / name).write_text("\n".join([head, f'<rect width="{w}" height="{h}" rx="16" fill="#fffaf0"/>', *parts, "</svg>"]) + "\n", encoding="utf-8")
+
+
+def put(x, y, s, size=15, fill="#2b2a33", weight=500, anchor="start"):
+    return f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" font-weight="{weight}" fill="{fill}" text-anchor="{anchor}">{s}</text>'
+
+
+def stats_picture():
+    cards = [(n(S("kills")), "번", "가상 시계 시험에서", "서버를 강제 종료"), (n(S("failed")), "판", f"그 시험 {n(S('trials'))}판 가운데", "정답과 달랐던 판"),
+             (n(lost), "개", f"실제 서버를 {n(kills)}번 끄는 동안", f"사라진 수정({n(acked)}개 중)"), (f"{st.median(alive) / 1000:.2f}", "초", "실제 서버가 꺼진 뒤", "마을이 멈춘 시간(중앙값)")]
+    o = []
+    for i, (big, unit, a, b) in enumerate(cards):
+        x = 135 + i * 270
+        if i:
+            o.append(f'<line x1="{i * 270}" x2="{i * 270}" y1="34" y2="156" stroke="#e6dcc8" stroke-width="2"/>')
+        o.append(f'<text x="{x}" y="84" text-anchor="middle" font-weight="800" fill="#d4532b" font-size="50">{big}<tspan font-size="25" dx="3">{unit}</tspan></text>')
+        o += [put(x, 120, a, 17, "#6f6a63", anchor="middle"), put(x, 145, b, 17, "#2b2a33", 700, "middle")]
+    picture("stats.svg", 1080, 180, ", ".join(f"{a} {b} {big}{unit}" for big, unit, a, b in cards), o)
+
+
+def storm_picture():
+    """실제 서버를 죽인 6분을 그대로 펼친다. 세 줄의 가로축이 같다"""
+    X0, X1 = 196, 1010
+    x = lambda t: X0 + (X1 - X0) * int(t) / (seconds * 1000)
+    o = [put(28, 42, f"서버를 {n(kills)}번 끈 {seconds // 60}분", 21, weight=800), put(28, 68, "프로세스 5개를 실제로 강제 종료하면서, 그동안 과거를 계속 고쳤습니다", 15, "#6f6a63")]
+    o += [put(28, 110, "서버를 끈 순간", 15, weight=700), put(28, 129, "긴 줄은 두 대를 함께", 13, "#6f6a63"), put(28, 176, "마을이 멈춘 시간", 15, weight=700), put(28, 238, "기록됐다고 답한", 15, weight=700), put(28, 259, "수정(누적)", 15, weight=700)]
+    for r in of("kill"):
+        two = int(r["value"]) == 2
+        o.append(f'<rect x="{x(r["at_ms"]) - 1.5:.1f}" y="{94 if two else 100}" width="3" height="{36 if two else 24}" rx="1.5" fill="#d4532b"/>')
+    o.append(f'<rect x="{X0}" y="158" width="{X1 - X0}" height="26" rx="5" fill="#dcead0"/>')
+    for r in of("stop"):
+        o.append(f'<rect x="{x(r["at_ms"]):.1f}" y="158" width="{max(1.5, x(float(r["value"])) - X0):.1f}" height="26" fill="{"#8a919c" if up[r["at_ms"]] >= 3 else "#3b4252"}"/>')
+    done_at = sorted(int(r["at_ms"]) for r in of("answer") if float(r["value"]) >= 0)
+    top, base = 214, 344
+    y = lambda k: base - (base - top) * k / len(done_at)
+    pts = [(x(t), y(k + 1)) for k, t in enumerate(done_at)]
+    line = " ".join(f"{a:.1f},{b:.1f}" for a, b in pts)
+    o += [f'<polygon fill="#d4532b" opacity=".13" points="{X0},{base} {line} {pts[-1][0]:.1f},{base}"/>', f'<polyline fill="none" stroke="#d4532b" stroke-width="3" stroke-linejoin="round" points="{line}"/>']
+    o.append(f'<line x1="{X0}" x2="{X1}" y1="{base}" y2="{base}" stroke="#cfc4ac"/>')
+    for m in range(seconds // 60 + 1):
+        o.append(put(x(m * 60000), base + 22, f"{m}분", 14, "#6f6a63", anchor="middle"))
+    o += [put(X0 + 14, top + 34, f"{n(acked)}개 중 사라진 것 {n(lost)}개", 22, weight=800), put(X0 + 14, top + 58, f"정답과 {len(done)}번 비교해 틀린 칸 {n(wrong)}개", 15, "#6f6a63")]
+    key = [("#dcead0", "마을이 움직임"), ("#8a919c", "멈춤(과반이 살아 있음, 곧 이어받음)"), ("#3b4252", "멈춤(과반이 죽음, 돌아올 때까지 기다림)")]
+    lx = X0
+    for c, name in key:
+        o += [f'<rect x="{lx}" y="{base + 42}" width="16" height="16" rx="4" fill="{c}"/>', put(lx + 23, base + 55, name, 14)]
+        lx += 52 + 11.2 * len(name)
+    picture("storm.svg", 1080, 422, f"{seconds // 60}분 동안 서버를 {n(kills)}번 끄면서 답한 수정 {n(acked)}개 중 사라진 것 {n(lost)}개", o)
+
+
+def seek_picture():
+    o = [put(28, 42, "3초 안에 바라는 지금을 만드는 과거를 찾은 비율", 21, weight=800), put(28, 68, f"같은 세계, 같은 소원 {len(tries('ours'))}번", 15, "#6f6a63")]
+    for i, (m, name) in enumerate(WAY.items()):
+        q, y = tries(m), 92 + i * 48
+        part, me = hit(q) / len(q), m == "ours"
+        o += [put(290, y + 21, "이 방식(거슬러 올라가고, 넓게 퍼지면 전환)" if me else name, 15 if not me else 14, weight=800 if me else 500, anchor="end"),
+              f'<rect x="306" y="{y}" width="620" height="30" rx="4" fill="#f1e8d5"/>', f'<rect x="306" y="{y}" width="{620 * part:.1f}" height="30" rx="4" fill="{"#d4532b" if me else "#8a919c"}"/>',
+              put(940, y + 21, f"{100 * part:.0f}%", 18, weight=800), put(992, y + 21, f"{hit(q)}번", 14, "#6f6a63")]
+    picture("seek.svg", 1080, 298, "찾은 비율: " + ", ".join(f"{name} {100 * hit(tries(m)) / len(tries(m)):.0f}%" for m, name in WAY.items()), o)
+
+
+stats_picture()
+storm_picture()
+seek_picture()
 
 doc = f"""# 실험 결과
 
@@ -193,15 +264,7 @@ doc = f"""# 실험 결과
 """
 (ROOT / "docs/RESULTS.md").write_text(doc, encoding="utf-8")
 
-o1, s1 = st.median(cell(512, 1, "ours", "ms")), st.median(cell(512, 1, "snapshot", "ms"))
-summary = f"""<table>
-<tr>
-<td align="center" width="25%"><b>{n(S("failed"))}판</b><br>장애 시험 {n(S("trials"))}판 중 정답과 달랐던 판</td>
-<td align="center" width="25%"><b>{n(S("kills"))}번</b><br>그동안 서버를 강제 종료한 횟수</td>
-<td align="center" width="25%"><b>{n(lost)}개</b><br>실제 서버를 {n(kills)}대 죽이는 동안 사라진 수정({n(acked)}개 중)</td>
-<td align="center" width="25%"><b>{ms(st.median(alive))}</b><br>서버가 죽은 뒤 세계가 멈춘 시간(과반이 살아 있을 때 중앙값)</td>
-</tr>
-</table>"""
+summary = f"![가상 시계 시험 {n(S('trials'))}판에서 서버를 {n(S('kills'))}번 강제 종료했고 정답과 달랐던 판은 {n(S('failed'))}판. 실제 서버를 {n(kills)}번 끄는 동안 사라진 수정은 {n(acked)}개 중 {n(lost)}개, 마을이 멈춘 시간은 중앙값 {ms(st.median(alive))}](docs/images/stats.svg)"
 
 
 def short(world):
@@ -230,4 +293,4 @@ if f.exists():
     for name, body in (("summary", summary), ("results", results)):
         t = re.sub(rf"(<!-- {name}:start.*?-->\n).*?(<!-- {name}:end -->)", lambda m: m[1] + body + "\n" + m[2], t, flags=re.S)
     f.write_text(t, encoding="utf-8")
-print("docs/RESULTS.md, docs/images/redo.svg, README.md를 만들었습니다")
+print("docs/RESULTS.md, docs/images의 그래프, README.md를 만들었습니다")

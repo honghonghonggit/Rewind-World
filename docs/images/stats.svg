@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 180" font-family="Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif" role="img" aria-label="가상 시계 시험에서 서버를 강제 종료 70,738번, 그 시험 5,000판 가운데 정답과 달랐던 판 0판, 실제 서버를 82번 끄는 동안 사라진 수정(562개 중) 0개, 실제 서버가 꺼진 뒤 마을이 멈춘 시간(중앙값) 0.82초">
+<rect width="1080" height="180" rx="16" fill="#fffaf0"/>
+<text x="135" y="84" text-anchor="middle" font-weight="800" fill="#d4532b" font-size="50">70,738<tspan font-size="25" dx="3">번</tspan></text>
+<text x="135.0" y="120.0" font-size="17" font-weight="500" fill="#6f6a63" text-anchor="middle">가상 시계 시험에서</text>
+<text x="135.0" y="145.0" font-size="17" font-weight="700" fill="#2b2a33" text-anchor="middle">서버를 강제 종료</text>
+<line x1="270" x2="270" y1="34" y2="156" stroke="#e6dcc8" stroke-width="2"/>
+<text x="405" y="84" text-anchor="middle" font-weight="800" fill="#d4532b" font-size="50">0<tspan font-size="25" dx="3">판</tspan></text>
+<text x="405.0" y="120.0" font-size="17" font-weight="500" fill="#6f6a63" text-anchor="middle">그 시험 5,000판 가운데</text>
+<text x="405.0" y="145.0" font-size="17" font-weight="700" fill="#2b2a33" text-anchor="middle">정답과 달랐던 판</text>
+<line x1="540" x2="540" y1="34" y2="156" stroke="#e6dcc8" stroke-width="2"/>
+<text x="675" y="84" text-anchor="middle" font-weight="800" fill="#d4532b" font-size="50">0<tspan font-size="25" dx="3">개</tspan></text>
+<text x="675.0" y="120.0" font-size="17" font-weight="500" fill="#6f6a63" text-anchor="middle">실제 서버를 82번 끄는 동안</text>
+<text x="675.0" y="145.0" font-size="17" font-weight="700" fill="#2b2a33" text-anchor="middle">사라진 수정(562개 중)</text>
+<line x1="810" x2="810" y1="34" y2="156" stroke="#e6dcc8" stroke-width="2"/>
+<text x="945" y="84" text-anchor="middle" font-weight="800" fill="#d4532b" font-size="50">0.82<tspan font-size="25" dx="3">초</tspan></text>
+<text x="945.0" y="120.0" font-size="17" font-weight="500" fill="#6f6a63" text-anchor="middle">실제 서버가 꺼진 뒤</text>
+<text x="945.0" y="145.0" font-size="17" font-weight="700" fill="#2b2a33" text-anchor="middle">마을이 멈춘 시간(중앙값)</text>
+</svg>

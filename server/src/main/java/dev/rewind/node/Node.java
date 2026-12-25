@@ -36,6 +36,7 @@ public final class Node implements Raft.Host {
 
     // 지도자가 알려 준 것
     public int nowTick, settled = -1;
+    private int savedNow;
     public long settledVersion;
     private int leaderTick;
     private long nowAt, statusTerm;
@@ -151,7 +152,8 @@ public final class Node implements Raft.Host {
         meta = new Meta(cfg.regions());
         heard = new long[cfg.servers()];
         imagesOn = new int[cfg.servers()];
-        nowTick = cfg.start();
+        byte[] was = disk.read("now");
+        nowTick = Math.max(cfg.start(), was == null ? 0 : (int) new Buf(was).num());
         nowAt = env.now();
         for (String f : disk.list()) if (f.startsWith("img-")) {
             String[] p = f.split("-");
@@ -214,6 +216,9 @@ public final class Node implements Raft.Host {
         if (raft.isLeader()) {
             while (t - nowAt >= cfg.tickMs()) { nowTick++; nowAt += cfg.tickMs(); }
         } else nowTick = Math.max(nowTick, leaderTick + (int) (Math.min(t - nowAt, 400) / cfg.tickMs()));
+        // 모두 꺼졌다 켜지면 남는 것은 기록과 그림뿐이라, 어디까지 갔는지 적어 두지 않으면 마을의 시간이 굳힌 때로 돌아간다.
+        // 세계는 기록만으로 정해지므로 이 값이 틀려도 결과는 틀리지 않는다. 그래서 가끔만 쓴다
+        if (nowTick >= savedNow + 50) { savedNow = nowTick; disk.replace("now", new Buf().num(nowTick).done()); }
         if (raft.applied == raft.commit) reconcile();
         for (Host h : hosts.values()) {
             feedIn(h, t);

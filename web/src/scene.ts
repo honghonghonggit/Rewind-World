@@ -220,8 +220,11 @@ export class Scene {
 
     if (f.diff && f.diff.size) {
       const beat = .5 + .18 * Math.sin(performance.now() / 260);
-      g.fillStyle = `rgba(255,208,40,${z >= 12 ? beat * .55 : beat + .35})`;
-      const m = z >= 12 ? 0 : z < 5 ? -.2 : 0;
+      // 멀리서 보면 한 칸이 몇 픽셀뿐이라 묻힌다. 땅을 어둡게 하고 칸을 키워 어디까지 퍼졌는지 보이게 한다
+      const far = Math.max(0, Math.min(1, (13 - z) / 5));
+      if (far > 0) { g.fillStyle = `rgba(20,24,44,${.56 * far * Math.min(1, f.diff.size / 80)})`; g.fillRect(0, 0, w, h); }
+      g.fillStyle = z >= 12 ? `rgba(255,208,40,${beat * .55})` : `rgba(255,214,64,${beat + .4})`;
+      const m = Math.max(0, (4 - z) / 2);
       for (const p of f.diff) { const x = ox + p % size * z, y = oy + (p / size | 0) * z; if (x > -z && y > -z && x < w && y < h) g.fillRect(x - m, y - m, z + 2 * m, z + 2 * m); }
       if (z >= 12) { g.strokeStyle = `rgba(214,120,10,${beat + .3})`; g.lineWidth = Math.max(1, z / 16); g.beginPath(); for (const p of f.diff) { const X = p % size, Y = p / size | 0, x = ox + X * z, y = oy + Y * z; if (!f.diff.has(p - 1)) { g.moveTo(x, y); g.lineTo(x, y + z); } if (!f.diff.has(p + 1)) { g.moveTo(x + z, y); g.lineTo(x + z, y + z); } if (!f.diff.has(p - size)) { g.moveTo(x, y); g.lineTo(x + z, y); } if (!f.diff.has(p + size)) { g.moveTo(x, y + z); g.lineTo(x + z, y + z); } } g.stroke(); }
     }
