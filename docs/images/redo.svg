@@ -22,27 +22,27 @@
 <text x="254.4" y="344" font-size="12" text-anchor="middle" fill="#6f6a63">5일 전</text>
 <text x="311.2" y="344" font-size="12" text-anchor="middle" fill="#6f6a63">10일 전</text>
 <text x="368.0" y="344" font-size="12" text-anchor="middle" fill="#6f6a63">19일 전</text>
-<polyline fill="none" stroke="#d4532b" stroke-width="3" stroke-linejoin="round" points="84.0,294.3 140.8,288.8 197.6,285.6 254.4,231.7 311.2,175.0 368.0,151.2"/>
-<circle cx="84.0" cy="294.3" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="140.8" cy="288.8" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="197.6" cy="285.6" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="254.4" cy="231.7" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="311.2" cy="175.0" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="368.0" cy="151.2" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<polyline fill="none" stroke="#4b5563" stroke-width="2" stroke-linejoin="round" points="84.0,170.9 140.8,168.8 197.6,155.1 254.4,137.6 311.2,126.2 368.0,117.9"/>
-<circle cx="84.0" cy="170.9" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="140.8" cy="168.8" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="197.6" cy="155.1" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="254.4" cy="137.6" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="311.2" cy="126.2" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="368.0" cy="117.9" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<polyline fill="none" stroke="#8a919c" stroke-width="2" stroke-linejoin="round" points="84.0,179.7 140.8,176.9 197.6,162.7 254.4,148.9 311.2,138.9 368.0,131.6"/>
-<circle cx="84.0" cy="179.7" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="140.8" cy="176.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="197.6" cy="162.7" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="254.4" cy="148.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="311.2" cy="138.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="368.0" cy="131.6" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<polyline fill="none" stroke="#d4532b" stroke-width="3" stroke-linejoin="round" points="84.0,292.0 140.8,290.1 197.6,281.5 254.4,220.7 311.2,175.5 368.0,147.6"/>
+<circle cx="84.0" cy="292.0" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="140.8" cy="290.1" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="197.6" cy="281.5" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="254.4" cy="220.7" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="311.2" cy="175.5" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="368.0" cy="147.6" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<polyline fill="none" stroke="#4b5563" stroke-width="2" stroke-linejoin="round" points="84.0,163.1 140.8,162.1 197.6,146.4 254.4,132.9 311.2,117.8 368.0,110.2"/>
+<circle cx="84.0" cy="163.1" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="140.8" cy="162.1" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="197.6" cy="146.4" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="254.4" cy="132.9" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="311.2" cy="117.8" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="368.0" cy="110.2" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<polyline fill="none" stroke="#8a919c" stroke-width="2" stroke-linejoin="round" points="84.0,173.9 140.8,170.7 197.6,155.7 254.4,145.4 311.2,134.6 368.0,126.9"/>
+<circle cx="84.0" cy="173.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="140.8" cy="170.7" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="197.6" cy="155.7" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="254.4" cy="145.4" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="311.2" cy="134.6" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="368.0" cy="126.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
 <text x="522" y="60" font-size="14" font-weight="700" fill="#2b2a33">512×512칸 세계</text>
 <line x1="522" x2="842" y1="324.0" y2="324.0" stroke="#e6dcc8"/>
 <text x="514" y="328.0" font-size="12" text-anchor="end" fill="#6f6a63">0.01ms</text>
@@ -64,27 +64,27 @@
 <text x="710.4" y="344" font-size="12" text-anchor="middle" fill="#6f6a63">5일 전</text>
 <text x="767.2" y="344" font-size="12" text-anchor="middle" fill="#6f6a63">10일 전</text>
 <text x="824.0" y="344" font-size="12" text-anchor="middle" fill="#6f6a63">19일 전</text>
-<polyline fill="none" stroke="#d4532b" stroke-width="3" stroke-linejoin="round" points="540.0,280.5 596.8,280.8 653.6,277.0 710.4,234.8 767.2,163.9 824.0,120.9"/>
-<circle cx="540.0" cy="280.5" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="596.8" cy="280.8" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="653.6" cy="277.0" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="710.4" cy="234.8" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="767.2" cy="163.9" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="824.0" cy="120.9" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
-<polyline fill="none" stroke="#4b5563" stroke-width="2" stroke-linejoin="round" points="540.0,132.3 596.8,133.5 653.6,113.0 710.4,98.8 767.2,85.5 824.0,76.8"/>
-<circle cx="540.0" cy="132.3" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="596.8" cy="133.5" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="653.6" cy="113.0" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="710.4" cy="98.8" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="767.2" cy="85.5" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="824.0" cy="76.8" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
-<polyline fill="none" stroke="#8a919c" stroke-width="2" stroke-linejoin="round" points="540.0,138.6 596.8,141.2 653.6,120.9 710.4,109.0 767.2,98.6 824.0,93.9"/>
-<circle cx="540.0" cy="138.6" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="596.8" cy="141.2" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="653.6" cy="120.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="710.4" cy="109.0" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="767.2" cy="98.6" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
-<circle cx="824.0" cy="93.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<polyline fill="none" stroke="#d4532b" stroke-width="3" stroke-linejoin="round" points="540.0,287.5 596.8,277.4 653.6,275.2 710.4,231.6 767.2,159.1 824.0,117.2"/>
+<circle cx="540.0" cy="287.5" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="596.8" cy="277.4" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="653.6" cy="275.2" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="710.4" cy="231.6" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="767.2" cy="159.1" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="824.0" cy="117.2" r="4.5" fill="#d4532b" stroke="#fffaf0" stroke-width="2"/>
+<polyline fill="none" stroke="#4b5563" stroke-width="2" stroke-linejoin="round" points="540.0,129.0 596.8,123.8 653.6,107.4 710.4,94.0 767.2,80.4 824.0,71.5"/>
+<circle cx="540.0" cy="129.0" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="596.8" cy="123.8" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="653.6" cy="107.4" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="710.4" cy="94.0" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="767.2" cy="80.4" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="824.0" cy="71.5" r="4.5" fill="#4b5563" stroke="#fffaf0" stroke-width="2"/>
+<polyline fill="none" stroke="#8a919c" stroke-width="2" stroke-linejoin="round" points="540.0,135.6 596.8,126.4 653.6,116.0 710.4,102.2 767.2,90.9 824.0,87.5"/>
+<circle cx="540.0" cy="135.6" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="596.8" cy="126.4" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="653.6" cy="116.0" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="710.4" cy="102.2" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="767.2" cy="90.9" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
+<circle cx="824.0" cy="87.5" r="4.5" fill="#8a919c" stroke="#fffaf0" stroke-width="2"/>
 <rect x="66" y="370" width="18" height="4" rx="2" fill="#d4532b"/><text x="91" y="376" font-size="13" fill="#2b2a33">영향받은 사건만(이 방식)</text>
 <rect x="316" y="370" width="18" height="4" rx="2" fill="#4b5563"/><text x="341" y="376" font-size="13" fill="#2b2a33">고친 날 저장본부터 전부</text>
 <rect x="566" y="370" width="18" height="4" rx="2" fill="#8a919c"/><text x="591" y="376" font-size="13" fill="#2b2a33">고친 날 저장본부터 전부(이력 안 남김)</text>

@@ -27,7 +27,7 @@ public final class Finder {
     private final int size;
     public final Region base;
     /** 하루마다의 세계 */
-    private final TreeMap<Integer, Reference> days = new TreeMap<>();
+    final TreeMap<Integer, Reference> days = new TreeMap<>();
     public final int until, oldest;
 
     /** base는 세계 전체를 한 구역으로 가진 이력이고 until까지 계산돼 있어야 한다. 찾는 동안 바꾸면 안 된다. */

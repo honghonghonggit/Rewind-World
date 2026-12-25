@@ -40,10 +40,17 @@ class FindTest {
         Region w = world(T);
         List<Ev> earlier = new ArrayList<>(); // 다른 방문자가 먼저 고쳐 둔 과거
         Random rnd = new Random(2);
-        for (int i = 0; i < 12; i++) earlier.add(Rules.commandEvent(1 + rnd.nextInt(T - 1), 100 + i, 0, rnd.nextInt(128 * 128), rnd.nextInt(4), i));
+        while (earlier.size() < 12) { // 나무나 집을 쳐야 세계가 달라진다. 빈 땅이나 물에 하면 아무 일도 없다
+            int t = 1 + rnd.nextInt(T - 1), p = rnd.nextInt(128 * 128), k = Tile.kind(w.tileAfter(p, t - 1));
+            if (k == Tile.TREE || k == Tile.HOUSE) earlier.add(Rules.commandEvent(t, 100 + earlier.size(), 0, p, Rules.STRIKE, rnd.nextLong()));
+        }
+        long untouched = w.digest(T);
         for (Ev e : earlier) w.arrive(new Ev(e.t, e.id, e.pos, e.type, e.st, e.st2, e.fromT, e.fromPos), -2);
         w.run(T, Integer.MAX_VALUE);
+        assertNotEquals(untouched, w.digest(T));
         Finder f = new Finder(w, rules, T, 0);
+        // 넓게 퍼지는 후보는 하루 저장본에서 다시 돌린다. 저장본마다 끝까지 돌리면 먼저 고쳐 둔 과거까지 똑같이 나와야 한다
+        for (Reference d : f.days.values()) assertEquals(w.digest(T), d.copy().run(T).digest());
         int found = 0, wide = 0;
         for (int site : rules.map.sites) if (Tile.kind(w.tileAfter(site, T)) == Tile.CENTER) for (int kind : new int[]{Wish.PEOPLE, Wish.TREES}) {
             Wish wish = new Wish(kind, site);
