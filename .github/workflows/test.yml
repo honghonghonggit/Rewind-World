@@ -17,3 +17,20 @@ jobs:
       - run: mvn -B -q package
         working-directory: server
       - run: java -cp server/target/rewind-world.jar dev.rewind.sim.Trial $((GITHUB_RUN_NUMBER * 1000)) 300 | tee trial.txt && grep -q "실패 0" trial.txt
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t rewind-world .
+      - run: docker run -d -p 8080:8080 --name rw rewind-world
+      - run: curl -sf --retry 20 --retry-all-errors --retry-delay 2 http://localhost:8080/ | grep -q "Rewind-World" || (docker logs rw; exit 1)
+  codespaces:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx -y @devcontainers/cli up --workspace-folder .
+      - name: 컨테이너 안에서 세계를 켜고 화면이 열리는지 확인
+        run: |
+          npx -y @devcontainers/cli exec --workspace-folder . bash -lc 'cd server && (java -jar target/rewind-world.jar > /tmp/app.log 2>&1 &) ; curl -sf --retry 20 --retry-all-errors --retry-delay 2 http://localhost:8080/ | grep -q "Rewind-World" || (cat /tmp/app.log; exit 1)'
